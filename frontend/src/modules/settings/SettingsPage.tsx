@@ -3,7 +3,7 @@ import { Button, Card, Form, Input, Radio, Select, Typography, message } from 'a
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { db } from '@/db'
-import { useSettings, type AiMode } from '@/stores/settings'
+import { useSettings, type AiMode, type ThemeMode } from '@/stores/settings'
 import { aiConfigSchema, type AiConfig, PROVIDER_PRESETS } from '@/schemas/ai-config'
 
 const AI_SETTINGS_KEY = 'ai'
@@ -19,6 +19,8 @@ export default function SettingsPage() {
   const setAiMode = useSettings((s) => s.setAiMode)
   const serverBaseUrl = useSettings((s) => s.serverBaseUrl)
   const setServerBaseUrl = useSettings((s) => s.setServerBaseUrl)
+  const theme = useSettings((s) => s.theme)
+  const setTheme = useSettings((s) => s.setTheme)
 
   useEffect(() => {
     void (async () => {
@@ -55,6 +57,20 @@ export default function SettingsPage() {
 
   return (
     <div style={{ maxWidth: 640 }}>
+      <Card title={t('settings.theme.title')} style={{ marginBottom: 16 }}>
+        <Typography.Paragraph type="secondary">{t('settings.theme.hint')}</Typography.Paragraph>
+        <Radio.Group
+          value={theme}
+          onChange={(e) => setTheme(e.target.value as ThemeMode)}
+          optionType="button"
+          options={[
+            { value: 'system', label: t('settings.theme.system') },
+            { value: 'day', label: t('settings.theme.day') },
+            { value: 'night', label: t('settings.theme.night') },
+          ]}
+        />
+      </Card>
+
       <Card title={t('settings.mode.title')} style={{ marginBottom: 16 }}>
         <Typography.Paragraph type="secondary">{t('settings.mode.hint')}</Typography.Paragraph>
         <Radio.Group

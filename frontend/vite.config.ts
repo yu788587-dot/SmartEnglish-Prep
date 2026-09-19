@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 
@@ -13,5 +13,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+  },
+  test: {
+    // 目前只覆盖纯函数(关系规则 / 批量校验 / 撤销窗口判定),无需 jsdom
+    environment: 'node',
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })

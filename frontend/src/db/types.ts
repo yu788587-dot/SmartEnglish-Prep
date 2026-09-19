@@ -149,6 +149,67 @@ export interface Note {
   updatedAt?: string
   /** 软删除墓碑:跨设备导入时不会「复活」已删词条 */
   deletedAt?: string
+  /** 母词 note id:衍生词详情页据此提供「返回母词」 */
+  derivedOf?: string
+  /** 关系数据(衍生词/同根/近义)的抓取时间;非空则不再重复请求模型 */
+  linkFetchedAt?: string
+}
+
+// ——— M13:单词关系(星空图的边) ———
+
+export type WordRelation = 'derivative' | 'cognate' | 'synonym' | 'antonym' | 'collocation'
+
+/** 关系来源:ai = 模型生成,rule = 后缀规则兜底,manual = 用户标注。后两者不可被 ai 覆盖。 */
+export type WordLinkSource = 'ai' | 'rule' | 'manual'
+
+export interface WordLink {
+  id: string
+  userId: string
+  /** 归一化前的原始词条(展示用);查重用 wordKey() */
+  fromWord: string
+  toWord: string
+  relation: WordRelation
+  source: WordLinkSource
+  confidence?: number
+  createdAt: string
+}
+
+// ——— M13:试卷(整张呈现) ———
+
+export type PaperBlockKind = 'heading' | 'instructions' | 'passage' | 'question' | 'image'
+
+export interface PaperBlock {
+  kind: PaperBlockKind
+  text: string
+  /** 题块 → questions.id;篇章块 → passages.id */
+  refId?: string
+}
+
+export interface PaperSection {
+  id: string
+  title: string
+  /** 题型标签,如 单选 / 判断 / 匹配 / 填空 */
+  kind?: string
+  /** 覆盖的 block 下标区间(左闭右闭) */
+  blockRange: [number, number]
+}
+
+export interface PaperPage {
+  index: number
+  /** 扫描原卷图片;有则整卷视图渲染原图,得到真正的 1:1 原件感 */
+  imageBlob?: Blob
+  blocks: PaperBlock[]
+}
+
+export interface ExamPaper {
+  id: string
+  userId: string
+  title: string
+  examType: ExamType
+  source?: string
+  createdAt: string
+  pages: PaperPage[]
+  sections: PaperSection[]
 }
 
 export interface StudySession {
@@ -184,4 +245,73 @@ export interface AiConversation {
 export interface Setting {
   key: string
   value: string // JSON 字符串
+}
+
+// ——— M12:导入作业(所有导入的预览与撤销底座) ———
+
+export type ImportKind = 'scan' | 'paper' | 'words' | 'backup'
+
+export interface AffectedRow {
+  table: string
+  id: string
+  /**
+   * 提交前的行快照;null/undefined = 本次新增,撤销时删除而非回滚。
+   * 允许 undefined 是为了兼容早期写入时缺该键的记录。
+   */
+  before?: unknown | null
+}
+
+export interface ImportJob {
+  id: string
+  userId: string
+  kind: ImportKind
+  /** 人类可读的批次名,如「扫描批次 · 3 页」 */
+  label: string
+  createdAt: string
+  /** 超过此时间后不再提供撤销入口 */
+  undoableUntil: string
+  affected: AffectedRow[]
+  status: 'committed' | 'undone'
+}
+
+// ——— M18:扫描批次(功能一 OCR 的落库结构;此处先立表,M18 填充实现) ———
+
+export interface ScanPage {
+  id: string
+  /** 预处理后的图片(去阴影 / 纠偏 / 裁边);原图不另存,控制体积 */
+  imageBlob: Blob
+  /** OCR 原始输出 */
+  rawText: string
+  /** 用户校对后的文本;未校对时等于 rawText */
+  editedText: string
+  /** 0–100;低于阈值时在预览页水洗提示重点校对 */
+  confidence: number
+  /** 识别引擎,便于后续对比质量 */
+  engine: string
+  createdAt: string
+}
+
+/** 扫描产物可去往的模块。 */
+export type ScanImportTarget = 'paper' | 'words' | 'subtitle' | null
+
+export interface ScanBatch {
+  id: string
+  userId: string
+  title: string
+  pages: ScanPage[]
+  createdAt: string
+  /** 已落地到哪个模块;null 表示仅保存未导入 */
+  importedAs: ScanImportTarget
+  /** 关联的导入作业,用于撤销 */
+  importJobId?: string
+}
+
+// ——— M13:AI 响应缓存 ———
+
+export interface AiCacheEntry {
+  keyHash: string
+  kind: string
+  payload: unknown
+  createdAt: string
+  hits: number
 }

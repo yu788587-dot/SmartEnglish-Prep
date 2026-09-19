@@ -434,6 +434,13 @@
     "loadFailed": "Failed to load config",
     "presetDeepSeek": "DeepSeek (official)",
     "presetSiliconFlow": "SiliconFlow",
-    "presetCustom": "Custom"
+    "presetCustom": "Custom",
+    "theme": {
+      "title": "Appearance",
+      "hint": "The night study is the paper world seen by lamplight. Following system switches with your device's light/dark setting.",
+      "system": "Follow system",
+      "day": "Light",
+      "night": "Dark"
+    }
   }
 }

@@ -434,6 +434,13 @@
     "loadFailed": "配置读取失败",
     "presetDeepSeek": "DeepSeek 官方",
     "presetSiliconFlow": "SiliconFlow 硅基流动",
-    "presetCustom": "自定义"
+    "presetCustom": "自定义",
+    "theme": {
+      "title": "外观",
+      "hint": "夜间书房是纸感世界在灯下的另一面。跟随系统会随设备的深浅色设置自动切换。",
+      "system": "跟随系统",
+      "day": "浅色",
+      "night": "深色"
+    }
   }
 }

@@ -1,9 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type {
+  AiCacheEntry,
   AiConversation,
   DictationRecord,
   Essay,
   EssayReview,
+  ExamPaper,
+  ImportJob,
   ListeningMaterial,
   Passage,
   PracticeRecord,
@@ -14,6 +17,8 @@ import type {
   TranslationExercise,
   TranslationTopic,
   Note,
+  ScanBatch,
+  WordLink,
   WrongQuestion,
 } from './types'
 
@@ -37,6 +42,11 @@ export const db = new Dexie('SmartEnglishPrep') as Dexie & {
   settings: EntityTable<Setting, 'key'>
   listeningMaterials: EntityTable<ListeningMaterial, 'id'>
   dictationRecords: EntityTable<DictationRecord, 'id'>
+  importJobs: EntityTable<ImportJob, 'id'>
+  wordLinks: EntityTable<WordLink, 'id'>
+  examPapers: EntityTable<ExamPaper, 'id'>
+  scanBatches: EntityTable<ScanBatch, 'id'>
+  aiCache: EntityTable<AiCacheEntry, 'keyHash'>
 }
 
 db.version(1).stores({
@@ -125,6 +135,73 @@ db.version(5).stores({
   settings: 'key',
   listeningMaterials: 'id, userId, createdAt',
   dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+})
+
+// v6:导入作业表(M12:所有导入的预览与撤销底座)
+db.version(6).stores({
+  passages: 'id, module, level, createdAt',
+  questions: 'id, passageId, type',
+  topics: 'id, examType, category',
+  translationTopics: 'id',
+  essays: 'id, userId, topicId, createdAt',
+  essayReviews: 'id, essayId, createdAt',
+  practiceRecords: 'id, userId, questionId, passageId, module, isCorrect, createdAt',
+  wrongQuestions: 'id, recordId, questionId, nextReviewAt, resolved',
+  translationExercises: 'id, userId, createdAt',
+  notes: 'id, userId, word, createdAt, updatedAt, nextReviewAt, starred, deletedAt',
+  studySessions: 'id, userId, module, startAt',
+  aiConversations: 'id, userId, roleMode, updatedAt',
+  settings: 'key',
+  listeningMaterials: 'id, userId, createdAt',
+  dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+  importJobs: 'id, userId, kind, createdAt, status',
+})
+
+// v7:单词关系表与试卷表(M13:星空图的边 + 整张试卷的骨架)
+db.version(7).stores({
+  passages: 'id, module, level, createdAt',
+  questions: 'id, passageId, type',
+  topics: 'id, examType, category',
+  translationTopics: 'id',
+  essays: 'id, userId, topicId, createdAt',
+  essayReviews: 'id, essayId, createdAt',
+  practiceRecords: 'id, userId, questionId, passageId, module, isCorrect, createdAt',
+  wrongQuestions: 'id, recordId, questionId, nextReviewAt, resolved',
+  translationExercises: 'id, userId, createdAt',
+  notes: 'id, userId, word, createdAt, updatedAt, nextReviewAt, starred, deletedAt',
+  studySessions: 'id, userId, module, startAt',
+  aiConversations: 'id, userId, roleMode, updatedAt',
+  settings: 'key',
+  listeningMaterials: 'id, userId, createdAt',
+  dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+  importJobs: 'id, userId, kind, createdAt, status',
+  wordLinks: 'id, userId, fromWord, toWord, relation, source',
+  examPapers: 'id, userId, examType, createdAt',
+  scanBatches: 'id, userId, createdAt',
+})
+
+// v8:AI 响应缓存表(M13:高频固定问题的本地命中)
+db.version(8).stores({
+  passages: 'id, module, level, createdAt',
+  questions: 'id, passageId, type',
+  topics: 'id, examType, category',
+  translationTopics: 'id',
+  essays: 'id, userId, topicId, createdAt',
+  essayReviews: 'id, essayId, createdAt',
+  practiceRecords: 'id, userId, questionId, passageId, module, isCorrect, createdAt',
+  wrongQuestions: 'id, recordId, questionId, nextReviewAt, resolved',
+  translationExercises: 'id, userId, createdAt',
+  notes: 'id, userId, word, createdAt, updatedAt, nextReviewAt, starred, deletedAt',
+  studySessions: 'id, userId, module, startAt',
+  aiConversations: 'id, userId, roleMode, updatedAt',
+  settings: 'key',
+  listeningMaterials: 'id, userId, createdAt',
+  dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+  importJobs: 'id, userId, kind, createdAt, status',
+  wordLinks: 'id, userId, fromWord, toWord, relation, source',
+  examPapers: 'id, userId, examType, createdAt',
+  scanBatches: 'id, userId, createdAt',
+  aiCache: 'keyHash, kind, createdAt',
 })
 
 /** 单用户模式下的固定 user_id,为多用户扩展预留。 */

@@ -1,32 +1,110 @@
 /* ————— 设计 token(全局):纸感世界的变量与浏览器原生面 ————— */
+/*
+ * Token 全局法则:全站唯一的 :root 定义处。
+ * 任何惰性模块(路由级 chunk)都无权私有世界变量——M2 曾因 reading.css 私自
+ * 定义 :root 导致整套变量丢失,此处为唯一权威来源。
+ *
+ * 世界命名沿用 DESIGN.md:paper = 纸面层级,ink = 文字层级,hairline = 规线,
+ * walnut = 唯一强调色。夜间模式只覆盖同名变量,组件 CSS 无需任何改动。
+ */
+
 :root {
+  /* 让浏览器原生面(滚动条 / 表单控件 / 拼写下划线)跟随纸感世界 */
+  color-scheme: light;
+
   --font-serif: 'Literata Variable', Georgia, 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC',
     SimSun, serif;
   --font-sans:
-    -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial,
-    sans-serif;
+    -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue',
+    Arial, sans-serif;
+
+  /* 纸面层级:sunken < paper < raised */
   --paper: #f7f3ec;
   --paper-raised: #fffdf8;
+  --paper-sunken: #f1ebe0;
+
+  /* 墨色层级(由重到轻) */
   --ink: #2b2622;
   --ink-soft: #5d5347;
+  --ink-secondary: #6b5d52;
+  --ink-tertiary: #7e6f60;
+  --ink-disabled: #85745f;
+
+  /* 规线层级(由柔到硬) */
   --hairline: #e2d9c8;
+  --hairline-soft: #e9e2d5;
+  --hairline-strong: #dcd3c4;
+
+  /* 胡桃木:世界唯一的强调色 */
   --walnut: #8a5a3b;
   --walnut-deep: #6e4429;
+  /* 落在胡桃木底上的文字/图标色 */
+  --on-walnut: #fdf9f2;
+
+  /* 水洗:悬停 / 选中 / 框选 */
+  --wash: rgba(138, 90, 59, 0.05);
+  --wash-strong: rgba(138, 90, 59, 0.14);
+  --selection: rgba(138, 90, 59, 0.22);
+
+  --scrollbar: #cfc2ab;
+
+  /* 判定色:仅交卷后出现 */
+  --verdict-correct: #4e7d4e;
+  --verdict-wrong: #b04a33;
+
+  /* 仅有的两级阴影(透视镜浮层与助教 FAB) */
+  --shadow-lift: 0 6px 18px rgba(43, 38, 34, 0.14);
+  --shadow-float: 0 18px 48px rgba(43, 38, 34, 0.18);
+}
+
+/* ————— 夜间书房:同色相反转明度,不引入中性灰 ————— */
+:root[data-theme='night'] {
+  color-scheme: dark;
+
+  --paper: #1e1b18;
+  --paper-raised: #262220;
+  --paper-sunken: #171513;
+
+  --ink: #ede6da;
+  --ink-soft: #d3cab9;
+  --ink-secondary: #b3a897;
+  --ink-tertiary: #96897a;
+  --ink-disabled: #6e655a;
+
+  --hairline: #38312b;
+  --hairline-soft: #2e2823;
+  --hairline-strong: #4a423a;
+
+  --walnut: #c08a5e;
+  --walnut-deep: #dba97c;
+  --on-walnut: #241f1a;
+
+  --wash: rgba(192, 138, 94, 0.14);
+  --wash-strong: rgba(192, 138, 94, 0.24);
+  --selection: rgba(192, 138, 94, 0.32);
+
+  --scrollbar: #55493f;
+
+  --verdict-correct: #7fa87f;
+  --verdict-wrong: #cf7060;
+
+  --shadow-lift: 0 6px 18px rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 18px 48px rgba(0, 0, 0, 0.6);
 }
 
 ::selection {
-  background: rgba(138, 90, 59, 0.22);
+  background: var(--selection);
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cfc2ab transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #cfc2ab;
+  background: var(--scrollbar);
   border-radius: 5px;
   border: 2px solid transparent;
   background-clip: content-box;
@@ -51,4 +129,7 @@ body,
 body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* 让 WebView 过滚动区域也落在纸面上,而非透出系统白底 */
+  background: var(--paper);
+  color: var(--ink);
 }

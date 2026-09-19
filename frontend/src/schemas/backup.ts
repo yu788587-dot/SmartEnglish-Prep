@@ -2,10 +2,13 @@ import { z } from 'zod'
 
 /** 备份文件与各表记录的 Zod Schema(执行计划 6.2)。导入必须"先校验、后写入"。 */
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
-/** 可导入的备份版本。v2 起 notes 带音标/释义/SRS/墓碑;旧版归档仍须可读。 */
-export const SUPPORTED_SCHEMA_VERSIONS = [1, SCHEMA_VERSION] as const
+/**
+ * 可导入的备份版本。
+ * v2 起 notes 带音标/释义/SRS/墓碑;v3 起新增 wordLinks(单词关系);旧版归档仍须可读。
+ */
+export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, SCHEMA_VERSION] as const
 export const APP_ID = 'SmartEnglish-Prep'
 
 const iso = z.string().min(1)
@@ -117,6 +120,21 @@ export const noteSchema = z.object({
   createdAt: iso,
   updatedAt: z.string().nullish(),
   deletedAt: z.string().nullish(),
+  /** M13 新增:母词归属与关系抓取时间 */
+  derivedOf: z.string().nullish(),
+  linkFetchedAt: z.string().nullish(),
+})
+
+/** M13:单词关系。ai 与 manual 的来源不可被规则覆盖。 */
+export const wordLinkSchema = z.object({
+  id: idField,
+  userId: idField,
+  fromWord: z.string(),
+  toWord: z.string(),
+  relation: z.string(),
+  source: z.string(),
+  confidence: z.number().nullish(),
+  createdAt: iso,
 })
 
 export const dictationRecordSchema = z.object({
@@ -127,6 +145,14 @@ export const dictationRecordSchema = z.object({
   userAnswer: z.string(),
   isCorrect: z.boolean(),
   createdAt: iso,
+})
+
+export const aiCacheEntrySchema = z.object({
+  keyHash: z.string().min(1),
+  kind: z.string(),
+  payload: z.unknown(),
+  createdAt: iso,
+  hits: z.number(),
 })
 
 export const studySessionSchema = z.object({
@@ -153,7 +179,7 @@ export const settingSchema = z.object({
 /** 备份文件结构(6.2)。AI 配置的 apiKey 导出时被抹除(隐私),导入时空值不覆盖本地。 */
 export const backupFileSchema = z.object({
   app: z.literal(APP_ID),
-  schemaVersion: z.union([z.literal(1), z.literal(SCHEMA_VERSION)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(SCHEMA_VERSION)]),
   exportedAt: iso,
   data: z.object({
     passages: z.array(passageSchema),
@@ -167,6 +193,10 @@ export const backupFileSchema = z.object({
     notes: z.array(noteSchema),
     // v2 新增表:旧版备份里没有这个键,缺省为空数组以便继续导入
     dictationRecords: z.array(dictationRecordSchema).default([]),
+    // v3 新增表:单词关系。纯数据,可安全进 JSON。
+    // examPapers / scanBatches 不进备份——它们的页对象可携带 Blob(与
+    // listeningMaterials 同一处置原则),跨设备请从原始文件重新导入。
+    wordLinks: z.array(wordLinkSchema).default([]),
     studySessions: z.array(studySessionSchema),
     aiConversations: z.array(aiConversationSchema),
     settings: z.array(settingSchema),
@@ -187,6 +217,7 @@ export const BACKUP_TABLE_KEYS = [
   'translationExercises',
   'notes',
   'dictationRecords',
+  'wordLinks',
   'studySessions',
   'aiConversations',
   'settings',
