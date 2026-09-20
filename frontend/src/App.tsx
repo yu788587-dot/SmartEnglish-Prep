@@ -10,6 +10,7 @@ import {
   MenuOutlined,
   ReadOutlined,
   SettingOutlined,
+  StarOutlined,
   TranslationOutlined,
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
@@ -34,6 +35,7 @@ const ListeningWorkPage = lazy(() => import('@/modules/listening/ListeningWorkPa
 const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage'))
 const WordsPage = lazy(() => import('@/modules/words/WordsPage'))
 const WordDetailPage = lazy(() => import('@/modules/words/WordDetailPage'))
+const SkyPage = lazy(() => import('@/modules/sky/SkyPage'))
 const DictationPage = lazy(() => import('@/modules/dictation/DictationPage'))
 
 const NAV_KEYS = [
@@ -43,6 +45,7 @@ const NAV_KEYS = [
   'translation',
   'listening',
   'words',
+  'sky',
   'data',
   'settings',
 ] as const
@@ -55,6 +58,7 @@ const NAV_ICONS: Record<NavKey, React.ReactNode> = {
   translation: <TranslationOutlined />,
   listening: <CustomerServiceOutlined />,
   words: <BookOutlined />,
+  sky: <StarOutlined />,
   data: <DatabaseOutlined />,
   settings: <SettingOutlined />,
 }
@@ -238,6 +242,7 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/words" element={<WordsPage />} />
           <Route path="/words/:id" element={<WordDetailPage />} />
+          <Route path="/sky" element={<SkyPage />} />
           <Route path="/dictation" element={<DictationPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
