@@ -99,8 +99,10 @@
     "onlyDue": "Due only",
     "sort": {
       "recent": "Recently updated",
-      "alpha": "A–Z"
+      "alpha": "A–Z",
+      "mastery": "Mastery"
     },
+    "indexAria": "Jump to letter",
     "source": {
       "all": "All sources",
       "reading": "Reading",

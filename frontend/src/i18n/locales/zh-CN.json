@@ -99,8 +99,10 @@
     "onlyDue": "只看待复习",
     "sort": {
       "recent": "最近更新",
-      "alpha": "字母序"
+      "alpha": "字母序",
+      "mastery": "熟悉度"
     },
+    "indexAria": "按首字母定位",
     "source": {
       "all": "全部来源",
       "reading": "阅读",

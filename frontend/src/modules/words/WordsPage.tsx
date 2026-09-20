@@ -20,9 +20,18 @@ import WordFormModal from './WordFormModal'
 import '../data/data.css'
 import './words.css'
 
-type SortKey = 'recent' | 'alpha'
+type SortKey = 'recent' | 'alpha' | 'mastery'
 
 const SOURCES = ['all', 'reading', 'writing', 'translation', 'manual'] as const
+
+/** M15 索引条的字母顺序;# 兜底非 A–Z 开头的词条(数字、其他文字)。 */
+const LETTER_ORDER: string[] = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#']
+
+/** 取词条的首字母作分组键;非 A–Z 开头归入 # 组。 */
+function firstLetterOf(word: string): string {
+  const ch = word.trim().charAt(0).toUpperCase()
+  return /[A-Z]/.test(ch) ? ch : '#'
+}
 
 function MasteryDots({ mastery }: { mastery: number }) {
   return (
@@ -79,7 +88,7 @@ export default function WordsPage() {
     [alive],
   )
 
-  const rows = useMemo(() => {
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     let list = alive
     if (source !== 'all') list = list.filter((n) => (n.source ?? 'manual') === source)
@@ -93,10 +102,60 @@ export default function WordsPage() {
       )
     }
     if (onlyDue) list = list.filter((n) => isPendingReview(n))
-    return [...list].sort((a, b) =>
-      sort === 'alpha' ? a.word.localeCompare(b.word) : updatedAtOf(b).localeCompare(updatedAtOf(a)),
-    )
-  }, [alive, query, source, tags, onlyDue, sort])
+    return list
+  }, [alive, query, source, tags, onlyDue])
+
+  // M15:A–Z 分组。索引条恒按首字母定位,排序只影响组内顺序——
+  // 任何排序下 A 组永远在最前、组头不会错位(验收线)。
+  const groups = useMemo(() => {
+    const within = (a: Note, b: Note): number => {
+      if (sort === 'alpha') return a.word.localeCompare(b.word)
+      if (sort === 'mastery') {
+        const d = (b.mastery ?? 0) - (a.mastery ?? 0)
+        return d !== 0 ? d : updatedAtOf(b).localeCompare(updatedAtOf(a))
+      }
+      return updatedAtOf(b).localeCompare(updatedAtOf(a))
+    }
+    const byLetter = new Map<string, Note[]>()
+    for (const n of filtered) {
+      const letter = firstLetterOf(n.word)
+      const arr = byLetter.get(letter)
+      if (arr) arr.push(n)
+      else byLetter.set(letter, [n])
+    }
+    const out: { letter: string; notes: Note[] }[] = []
+    for (const letter of LETTER_ORDER) {
+      const arr = byLetter.get(letter)
+      if (arr?.length) out.push({ letter, notes: arr.sort(within) })
+    }
+    return out
+  }, [filtered, sort])
+
+  const total = filtered.length
+
+  function jumpTo(letter: string) {
+    const el = document.getElementById(`letter-group-${letter}`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    // 空字母:滚动到字母序上最近的非空组,保证索引条每一条点击都有准确定位
+    const target = LETTER_ORDER.indexOf(letter)
+    let best = -1
+    let bestDist = Number.POSITIVE_INFINITY
+    for (const g of groups) {
+      const d = Math.abs(LETTER_ORDER.indexOf(g.letter) - target)
+      if (d < bestDist) {
+        bestDist = d
+        best = LETTER_ORDER.indexOf(g.letter)
+      }
+    }
+    if (best >= 0) {
+      document
+        .getElementById(`letter-group-${LETTER_ORDER[best]}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
 
   async function grade(note: Note, correct: boolean) {
     const result = gradeWord({ mastery: note.mastery, reviewCount: note.reviewCount, correct })
@@ -129,6 +188,21 @@ export default function WordsPage() {
 
   return (
     <div className="words-page">
+      <div className="words-index" role="navigation" aria-label={t('words.indexAria')}>
+        {LETTER_ORDER.map((letter) => {
+          const has = groups.some((g) => g.letter === letter)
+          return (
+            <button
+              key={letter}
+              type="button"
+              className={`words-index-letter${has ? ' has-words' : ''}`}
+              onClick={() => jumpTo(letter)}
+            >
+              {letter}
+            </button>
+          )
+        })}
+      </div>
       <Typography.Title level={2} style={{ fontFamily: 'var(--font-serif)' }}>
         {t('words.title')}
       </Typography.Title>
@@ -169,6 +243,7 @@ export default function WordsPage() {
           options={[
             { value: 'recent', label: t('words.sort.recent') },
             { value: 'alpha', label: t('words.sort.alpha') },
+            { value: 'mastery', label: t('words.sort.mastery') },
           ]}
         />
         <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); setOpen(true) }}>
@@ -201,9 +276,9 @@ export default function WordsPage() {
         </div>
       </div>
 
-      <div className="section-label">{t('words.listLabel')} · {rows.length}</div>
+      <div className="section-label">{t('words.listLabel')} · {total}</div>
 
-      {rows.length === 0 && (
+      {total === 0 && (
         <div className="words-empty">
           <Typography.Text type="secondary">
             {alive.length === 0 ? t('words.empty') : t('words.noMatch')}
@@ -211,7 +286,13 @@ export default function WordsPage() {
         </div>
       )}
 
-      {rows.map((n) => {
+      {groups.map(({ letter, notes }) => (
+        <section key={letter} aria-label={letter}>
+          <div className="letter-group-header" id={`letter-group-${letter}`}>
+            <span className="letter-group-letter">{letter}</span>
+            <span className="letter-group-count">{t('words.listLabel')} · {notes.length}</span>
+          </div>
+          {notes.map((n) => {
         const mastered = isMastered(n.mastery)
         return (
           <div className={`word-row${mastered ? ' is-mastered' : ''}`} key={n.id}>
@@ -285,8 +366,10 @@ export default function WordsPage() {
               </div>
             </div>
           </div>
-        )
-      })}
+          )
+        })}
+        </section>
+      ))}
 
       <WordFormModal open={open} initial={editing} onClose={() => setOpen(false)} onSaved={onSaved} />
     </div>

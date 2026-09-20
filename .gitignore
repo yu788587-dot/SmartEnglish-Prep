@@ -38,6 +38,9 @@ coverage/
 # 自动化流水线状态(不入库)
 .automation/
 
+# AI 助手本地工作区(记忆/会话数据,不入库)
+.workbuddy/
+
 # 签名密钥与移动端凭据(做签名发布前先忽略,避免误提交)
 *.jks
 *.keystore
