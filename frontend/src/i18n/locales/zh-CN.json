@@ -152,6 +152,65 @@
       "save": "保存",
       "cancel": "取消",
       "wordRequired": "请先填写单词"
+    },
+    "detail": {
+      "back": "单词本",
+      "backToMother": "返回母词",
+      "notFound": "找不到这个词,可能已被删除。",
+      "removed": "这个词已被移除。",
+      "tabs": {
+        "meaning": "释义",
+        "example": "例句",
+        "derivatives": "衍生词",
+        "collocations": "词组"
+      },
+      "meaning": {
+        "phonetic": "音标",
+        "pos": "词性",
+        "meaning": "释义",
+        "source": "来源",
+        "tags": "标签",
+        "context": "语境",
+        "mastery": "熟悉度",
+        "reviewCount": "复习次数",
+        "nextReview": "下次复习",
+        "noMeaning": "还没有释义,点编辑或 AI 补全。",
+        "known": "认得",
+        "forgot": "忘了",
+        "edit": "编辑"
+      },
+      "example": {
+        "example": "例句",
+        "translation": "译文",
+        "context": "语境",
+        "noExample": "还没有例句。",
+        "aiRaw": "AI 原始结果"
+      },
+      "derivatives": {
+        "title": "衍生词与相关词",
+        "empty": "还没有关系连线。断网下会用后缀规则在已有词条间保守连线;联网点「用 AI 补全」可补充语义关系。",
+        "fetchAi": "用 AI 补全关系",
+        "fetching": "补全中…",
+        "fetched": "已补全关系",
+        "needConfig": "还没有配置 AI 服务。去设置页填入 API Key 后可补全关系。",
+        "saveWord": "存入单词本",
+        "saved": "已存入单词本",
+        "sharedStem": "同根",
+        "sourceRule": "规则推断",
+        "sourceAi": "AI",
+        "sourceManual": "手工"
+      },
+      "collocations": {
+        "title": "词组与搭配",
+        "empty": "还没有词组关系。用 AI 补全可获取常见搭配。"
+      }
+    },
+    "relation": {
+      "derivative": "衍生词",
+      "cognate": "同根词",
+      "synonym": "近义词",
+      "antonym": "反义词",
+      "collocation": "搭配"
     }
   },
   "data": {

@@ -33,6 +33,7 @@ const ListeningListPage = lazy(() => import('@/modules/listening/ListeningListPa
 const ListeningWorkPage = lazy(() => import('@/modules/listening/ListeningWorkPage'))
 const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage'))
 const WordsPage = lazy(() => import('@/modules/words/WordsPage'))
+const WordDetailPage = lazy(() => import('@/modules/words/WordDetailPage'))
 const DictationPage = lazy(() => import('@/modules/dictation/DictationPage'))
 
 const NAV_KEYS = [
@@ -236,6 +237,7 @@ export default function App() {
           <Route path="/listening/work/:id" element={<ListeningWorkPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/words" element={<WordsPage />} />
+          <Route path="/words/:id" element={<WordDetailPage />} />
           <Route path="/dictation" element={<DictationPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

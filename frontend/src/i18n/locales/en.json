@@ -152,6 +152,65 @@
       "save": "Save",
       "cancel": "Cancel",
       "wordRequired": "Enter a word first"
+    },
+    "detail": {
+      "back": "Notebook",
+      "backToMother": "Back to root word",
+      "notFound": "This word could not be found — it may have been deleted.",
+      "removed": "This word has been removed.",
+      "tabs": {
+        "meaning": "Meaning",
+        "example": "Example",
+        "derivatives": "Derivatives",
+        "collocations": "Collocations"
+      },
+      "meaning": {
+        "phonetic": "Phonetic",
+        "pos": "Part of speech",
+        "meaning": "Meaning",
+        "source": "Source",
+        "tags": "Tags",
+        "context": "Context",
+        "mastery": "Mastery",
+        "reviewCount": "Reviews",
+        "nextReview": "Next review",
+        "noMeaning": "No meaning yet — edit or use AI autofill.",
+        "known": "Known",
+        "forgot": "Forgot",
+        "edit": "Edit"
+      },
+      "example": {
+        "example": "Example",
+        "translation": "Translation",
+        "context": "Context",
+        "noExample": "No example sentence yet.",
+        "aiRaw": "Raw AI result"
+      },
+      "derivatives": {
+        "title": "Derivatives & related",
+        "empty": "No links yet. Offline, suffix rules connect existing entries conservatively; online, use “Fill with AI” to add semantic relations.",
+        "fetchAi": "Fill relations with AI",
+        "fetching": "Filling…",
+        "fetched": "Relations updated",
+        "needConfig": "No AI service configured. Add your API key in Settings first.",
+        "saveWord": "Save to notebook",
+        "saved": "Saved to notebook",
+        "sharedStem": "shared stem",
+        "sourceRule": "rule",
+        "sourceAi": "AI",
+        "sourceManual": "manual"
+      },
+      "collocations": {
+        "title": "Collocations",
+        "empty": "No collocations yet. Use “Fill with AI” to fetch common collocations."
+      }
+    },
+    "relation": {
+      "derivative": "Derivative",
+      "cognate": "Cognate",
+      "synonym": "Synonym",
+      "antonym": "Antonym",
+      "collocation": "Collocation"
     }
   },
   "data": {

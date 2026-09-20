@@ -217,7 +217,20 @@ export default function WordsPage() {
           <div className={`word-row${mastered ? ' is-mastered' : ''}`} key={n.id}>
             <div className="word-main">
               <div className="word-head">
-                <span className="word-term">{n.word}</span>
+                <span
+                  className="word-term word-term-link"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/words/${n.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      navigate(`/words/${n.id}`)
+                    }
+                  }}
+                >
+                  {n.word}
+                </span>
                 {n.phonetic && <span className="word-phonetic">/{n.phonetic}/</span>}
                 {n.pos && <span className="word-pos">{n.pos}</span>}
               </div>

@@ -220,14 +220,16 @@ export async function vocabularyWords(userId = LOCAL_USER_ID): Promise<string[]>
 /** 读取某个词的全部关系(双向:既作 from 也作 to)。 */
 export async function readLinksFor(word: string, userId = LOCAL_USER_ID): Promise<WordLink[]> {
   const k = wordKey(word)
-  const [from, to] = await Promise.all([
-    db.wordLinks.where('fromWord').equals(k).toArray(),
-    db.wordLinks.where('toWord').equals(k).toArray(),
-  ])
+  // 全表扫描 + wordKey 归一化过滤,而非走 fromWord/toWord 索引等值查询:
+  // 索引对大小写敏感,而存储的是原始大小写词条(展示用),等值查询会漏掉已入库的边,
+  // 进而让 ensureLinksFor 误判「无 existing」而反复重写,造成行膨胀。
+  // 单用户本地词表规模很小(数十到数百行),扫描成本可忽略。
+  const all = await db.wordLinks.toArray()
   const merged = new Map<string, WordLink>()
-  for (const row of [...from, ...to]) {
+  for (const row of all) {
     if (row.userId !== userId) continue
-    merged.set(row.id, row)
+    const hit = wordKey(row.fromWord) === k || wordKey(row.toWord) === k
+    if (hit) merged.set(row.id, row)
   }
   return [...merged.values()]
 }
