@@ -11,6 +11,7 @@
     "listening": "Listening",
     "words": "Words",
     "scan": "Scan",
+    "search": "Search",
     "sky": "Word sky",
     "data": "Data",
     "settings": "Settings"
@@ -54,6 +55,35 @@
     "deleteBatchConfirm": "Delete this batch (including page images)?",
     "defaultTitle": "Scan batch",
     "hint": "Tip: the first run downloads eng+chi_sim packs (~15MB) online; they are cached locally afterwards and work offline. Recognition is an estimate — low-confidence segments are flagged for proofreading."
+  },
+  "search": {
+    "title": "Search · Resources",
+    "subtitle": "In-app search is always on (words and passages); dictionary and web search are off by default — enabling them sends your query to external services.",
+    "sourceLocal": "In-app",
+    "sourceLocalDesc": "words + passages, always on",
+    "sourceDict": "Dictionary",
+    "sourceWeb": "Web",
+    "privacyWarning": "External sources on: your query will be sent to {{hosts}}. Only titles and snippets are stored.",
+    "placeholder": "Type a word, phrase or topic…",
+    "action": "Search",
+    "localSection": "In-app results",
+    "dictSection": "Dictionary results",
+    "webSection": "Web results",
+    "kindNote": "word",
+    "kindPassage": "passage",
+    "dictFailed": "Dictionary request failed, try again later",
+    "webFailed": "Web search failed, try again later",
+    "saveWord": "Save to word book",
+    "saveAsContext": "Save as context",
+    "imported": "Imported",
+    "alreadySaved": "Already in your word book",
+    "importDoneWithUndo": "Imported — undo in Data → Recent imports",
+    "history": "Search history (titles & snippets only)",
+    "sourceTag": {
+      "local": "In-app",
+      "dict": "Dict",
+      "web": "Web"
+    }
   },
   "papers": {
     "entry": "Paper library",

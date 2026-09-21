@@ -1,0 +1,137 @@
+/* ————— M21:在线资料搜索 ————— */
+.search-page {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.search-sources {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+.search-source-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-source-desc {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+}
+
+.search-privacy {
+  margin-top: 12px;
+  font-size: 12.5px;
+}
+
+.search-bar {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+.search-bar .ant-input-affix-wrapper {
+  flex: 1;
+}
+
+.search-section {
+  margin-top: 24px;
+}
+
+/* 结果行:复用点线引导风格 */
+.search-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--hairline);
+}
+.search-row:last-child {
+  border-bottom: none;
+}
+.search-row-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+}
+.search-leader {
+  flex: 1;
+  border-bottom: 1px dotted #c9bda6;
+  transform: translateY(-4px);
+  min-width: 24px;
+}
+.search-row-meta {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  flex-wrap: wrap;
+}
+.search-history-query {
+  color: var(--ink-tertiary);
+}
+
+/* 词典卡片 */
+.search-dict-card {
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.search-dict-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.search-dict-word {
+  flex: 1;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  color: var(--ink);
+}
+.search-dict-phonetic {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--ink-tertiary);
+}
+.search-dict-senses {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: var(--ink-soft);
+}
+.search-dict-senses em {
+  color: var(--walnut-deep);
+  font-style: normal;
+  margin-right: 4px;
+}
+
+/* 网页结果 */
+.search-web-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.search-web-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--walnut-deep);
+  text-decoration: none;
+}
+.search-web-title:hover {
+  text-decoration: underline;
+}
+.search-web-snippet {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}

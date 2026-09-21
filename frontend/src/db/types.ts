@@ -315,3 +315,21 @@ export interface AiCacheEntry {
   createdAt: string
   hits: number
 }
+
+// ——— M21:搜索历史(仅标题与摘要片段,不缓存全文;轻量缓存,不进备份) ———
+
+export type SearchSource = 'local' | 'dict' | 'web'
+
+export interface SearchRecord {
+  id: string
+  userId: string
+  source: SearchSource
+  /** 触发查询的词(外发查询词留痕) */
+  query: string
+  title: string
+  /** 摘要片段(外部结果已剥离 HTML 高亮标记) */
+  snippet: string
+  /** dict = 词典 entry 的词;web = 页面标题对应的可打开 URL */
+  link?: string
+  createdAt: string
+}

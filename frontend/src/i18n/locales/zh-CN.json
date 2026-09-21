@@ -11,6 +11,7 @@
     "listening": "听力",
     "words": "单词",
     "scan": "扫描",
+    "search": "搜索",
     "sky": "词汇星空",
     "data": "数据",
     "settings": "设置"
@@ -54,6 +55,35 @@
     "deleteBatchConfirm": "删除该批次(含页面图片)?",
     "defaultTitle": "扫描批次",
     "hint": "提示:首次识别需联网下载 eng+chi_sim 语言包(约 15MB),之后缓存在本机、断网可用;识别结果是估算,低置信片段会标黄提示重点校对。"
+  },
+  "search": {
+    "title": "搜索 · 资料检索",
+    "subtitle": "站内检索始终可用(词条与文章);词典与网页搜索默认关闭,开启后查询词会发送到外部服务。",
+    "sourceLocal": "站内",
+    "sourceLocalDesc": "词条 + 文章,始终开启",
+    "sourceDict": "词典",
+    "sourceWeb": "网页",
+    "privacyWarning": "外部源已开启:查询词将发送到 {{hosts}}。结果只保存标题与摘要片段。",
+    "placeholder": "输入单词、短语或主题…",
+    "action": "搜索",
+    "localSection": "站内结果",
+    "dictSection": "词典结果",
+    "webSection": "网页结果",
+    "kindNote": "词条",
+    "kindPassage": "文章",
+    "dictFailed": "词典请求失败,请稍后再试",
+    "webFailed": "网页搜索请求失败,请稍后再试",
+    "saveWord": "存入单词本",
+    "saveAsContext": "存为生词上下文",
+    "imported": "已导入",
+    "alreadySaved": "单词本已有该词",
+    "importDoneWithUndo": "已导入,可在「数据 → 最近导入」撤销",
+    "history": "搜索历史(仅标题与摘要)",
+    "sourceTag": {
+      "local": "站内",
+      "dict": "词典",
+      "web": "网页"
+    }
   },
   "papers": {
     "entry": "试卷卷库",
