@@ -1,0 +1,207 @@
+/**
+ * M18:扫描批次 → 各导入目标的写入构建。
+ *
+ * 所有目标走 runImport(kind='scan') 单事务提交:
+ * - writes 里包含目标数据(notes/examPapers/listeningMaterials)
+ *   以及 scanBatches 行本身的更新(importedAs)——撤销时批次的
+ *   importedAs 会被还原,新增行被删除。
+ *
+ * 本模块只做「构建」;提交与撤销由 utils/import-job.ts 负责。
+ */
+
+import { LOCAL_USER_ID, newId } from '@/db'
+import type {
+  ExamPaper,
+  ImportJob,
+  ListeningCue,
+  ListeningMaterial,
+  Note,
+  PaperBlock,
+  PaperPage,
+  ScanBatch,
+} from '@/db/types'
+import { wordKey } from '@/utils/words'
+import type { ImportWrite } from '@/utils/import-job'
+
+export type ScanTarget = Exclude<ScanBatch['importedAs'], null>
+
+/* ————— 单词行解析(纯) ————— */
+
+export interface WordRow {
+  word: string
+  meaning?: string
+}
+
+/**
+ * 把 OCR 文本按行解析为词条行。
+ * 每行取行首英文词作 word,其余部分作 meaning(可剥离 —/:/，等残留分隔符);
+ * 剥离序号/圆点前缀;不含字母的行跳过;按 wordKey 去重(先到先得)。
+ */
+export function linesToWordRows(text: string): WordRow[] {
+  const rows: WordRow[] = []
+  const seen = new Set<string>()
+  for (const rawLine of text.replace(/\r/g, '').split('\n')) {
+    let line = rawLine.trim()
+    if (!line) continue
+    // 剥离常见列表前缀:1. / 1、 / (1) / ① / • / - / ·
+    line = line.replace(/^(?:\d+[.、)）]|\(\d+\)|[①②③④⑤⑥⑦⑧⑨⑩]|[•·\-–*])\s*/, '')
+    if (!line) continue
+
+    // 行首英文词(撇号/连字符随词),后接两种分隔之一:
+    //   a) 紧贴标点(OCR 常见):derive: 派生 / derive, 派生 / derive — 派生
+    //   b) 空格后其余部分:expand 扩大;增加 / derivation n. 派生
+    const m = line.match(/^([A-Za-z][A-Za-z'\-]*)(?:\s*[—–:：,，、;]\s*(.+)|\s+(.+))?$/)
+    if (!m) continue
+    const word = m[1].slice(0, 80)
+    // OCR 常在释义前残留一个分隔符,剥掉
+    const meaning = (m[2] ?? m[3])?.replace(/^[—–:：,，、;；.]\s*/, '').trim() || undefined
+
+    const key = wordKey(word)
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push({ word, meaning })
+  }
+  return rows
+}
+
+/* ————— 写入构建(纯,existing 显式传入以便单测) ————— */
+
+export interface WordsBuildResult {
+  writes: ImportWrite[]
+  /** 因已存在同名词而被跳过的行数 */
+  skipped: number
+  rows: WordRow[]
+}
+
+/** 目标 = 单词本:每行一个新 Note;与 existing 同名(忽略大小写)的行跳过。 */
+export function buildWordsWrites(
+  pagesText: string[],
+  existing: readonly Pick<Note, 'word'>[],
+  now: string,
+): WordsBuildResult {
+  const existingKeys = new Set(existing.map((n) => wordKey(n.word)))
+  const writes: ImportWrite[] = []
+  const rows: WordRow[] = []
+  let skipped = 0
+  for (const text of pagesText) {
+    for (const row of linesToWordRows(text)) {
+      const key = wordKey(row.word)
+      if (existingKeys.has(key)) {
+        skipped += 1
+        continue
+      }
+      existingKeys.add(key)
+      const note: Note = {
+        id: newId(),
+        userId: LOCAL_USER_ID,
+        word: row.word,
+        meaning: row.meaning,
+        source: 'scan',
+        tags: ['scan'],
+        starred: false,
+        mastery: 0,
+        reviewCount: 0,
+        dictationWrong: 0,
+        createdAt: now,
+        updatedAt: now,
+      }
+      rows.push(row)
+      writes.push({ table: 'notes', id: note.id, after: note })
+    }
+  }
+  return { writes, skipped, rows }
+}
+
+/** 目标 = 试卷:整批建一张 ExamPaper,每页一个 passage 块 + 原图。 */
+export function buildPaperWrites(batch: ScanBatch, now: string): { writes: ImportWrite[]; paperId: string } {
+  const paperId = newId()
+  const pages: PaperPage[] = batch.pages.map((p, index) => ({
+    index,
+    imageBlob: p.imageBlob,
+    blocks: [
+      {
+        kind: 'passage' as const,
+        text: p.editedText,
+      } satisfies PaperBlock,
+    ],
+  }))
+  const paper: ExamPaper = {
+    id: paperId,
+    userId: LOCAL_USER_ID,
+    title: batch.title,
+    examType: 'ielts_t2',
+    source: 'scan',
+    createdAt: now,
+    pages,
+    sections: [],
+  }
+  return { writes: [{ table: 'examPapers', id: paperId, after: paper }], paperId }
+}
+
+/** 目标 = 听力字幕:校对后文本按行建 cues(无音频,起点留待钉入)。 */
+export function buildSubtitleWrites(batch: ScanBatch, now: string): { writes: ImportWrite[]; materialId: string } {
+  const materialId = newId()
+  const cues: ListeningCue[] = batch.pages
+    .flatMap((p) => p.editedText.replace(/\r/g, '').split('\n'))
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => ({ start: null, end: null, text: l }))
+  const material: ListeningMaterial = {
+    id: materialId,
+    userId: LOCAL_USER_ID,
+    title: batch.title,
+    audioName: '',
+    audioBlob: new Blob(),
+    durationS: null,
+    cues,
+    createdAt: now,
+  }
+  return { writes: [{ table: 'listeningMaterials', id: materialId, after: material }], materialId }
+}
+
+export interface ScanImportBuild {
+  label: string
+  writes: ImportWrite[]
+}
+
+/**
+ * 组装一次扫描导入的完整写入集(目标数据 + 批次状态更新)。
+ * 调用方拿到后直接 runImport({ kind: 'scan', ...build })。
+ *
+ * @param existingWords 单词本现有词条(words 目标用,跳过同名行);
+ *                      调用前 db.notes.toArray() 取轻量字段即可。
+ */
+export function buildScanImport(
+  batch: ScanBatch,
+  target: ScanTarget,
+  now: string,
+  existingWords: readonly Pick<Note, 'word'>[] = [],
+): ScanImportBuild {
+  const targetLabel: Record<ScanTarget, string> = {
+    words: '单词本',
+    paper: '试卷',
+    subtitle: '听力字幕',
+  }
+  const writes: ImportWrite[] = []
+  if (target === 'words') {
+    writes.push(...buildWordsWrites(batch.pages.map((p) => p.editedText), existingWords, now).writes)
+  } else if (target === 'paper') {
+    writes.push(...buildPaperWrites(batch, now).writes)
+  } else {
+    writes.push(...buildSubtitleWrites(batch, now).writes)
+  }
+  // 批次状态更新:撤销时 before 快照会把 importedAs 还原为旧值
+  writes.push({
+    table: 'scanBatches',
+    id: batch.id,
+    after: { ...batch, importedAs: target } satisfies ScanBatch,
+  })
+  return {
+    label: `扫描批次 · ${batch.pages.length} 页 → ${targetLabel[target]}`,
+    writes,
+  }
+}
+
+/** 「最近导入」的展示辅助:撤销是否可用。转发自 import-job,集中引用。 */
+export { isUndoable } from '@/utils/import-job'
+export type { ImportJob }

@@ -1,0 +1,186 @@
+/* ————— M18:扫描 OCR 导入 ————— */
+.scan-page {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.scan-capture {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-top: 20px;
+}
+.scan-preprocess-toggles {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.scan-toggle-label {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+}
+
+.scan-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+.scan-page-card {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.scan-page-card.is-processing {
+  border-color: var(--walnut);
+}
+.scan-page-card.is-error {
+  border-color: var(--verdict-wrong);
+}
+.scan-page-thumb img {
+  width: 116px;
+  height: 150px;
+  object-fit: cover;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.scan-page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.scan-page-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scan-conf {
+  font-size: 12px;
+  color: var(--verdict-correct);
+  font-variant-numeric: tabular-nums;
+}
+.scan-conf.is-low {
+  color: var(--verdict-wrong);
+}
+
+.scan-low-segments {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.scan-low-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.scan-low-chip {
+  background: var(--wash-strong);
+  color: var(--walnut-deep);
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 11.5px;
+}
+
+.scan-proof {
+  width: 100%;
+  margin-top: 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.scan-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding: 14px 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+.scan-count {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 历史批次行:复用听力列表的点线引导风格 */
+.scan-batch-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--hairline);
+}
+.scan-batch-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+}
+.scan-leader {
+  flex: 1;
+  border-bottom: 1px dotted #c9bda6;
+  transform: translateY(-4px);
+  min-width: 24px;
+}
+.scan-batch-meta {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  flex-wrap: wrap;
+}
+.scan-imported-as {
+  color: var(--ink-tertiary);
+}
+.scan-imported-as.is-done {
+  color: var(--walnut-deep);
+}
+.scan-imported-badge {
+  color: var(--verdict-correct);
+  font-size: 12.5px;
+}
+.scan-hint {
+  margin-top: 20px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .scan-page-card {
+    grid-template-columns: 1fr;
+  }
+  .scan-page-thumb img {
+    width: 100%;
+    height: 180px;
+  }
+}

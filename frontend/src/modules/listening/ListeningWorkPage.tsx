@@ -214,8 +214,10 @@ export default function ListeningWorkPage() {
       // 全屏 API 不可用时静默降级:沉浸模式不依赖全屏
     }
     // 尝试锁定横屏(部分移动 WebView 支持;桌面浏览器通常不支持)
-    const orientation = screen.orientation
-    if (orientation && typeof orientation.lock === 'function') {
+    const orientation = screen.orientation as
+      | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+      | undefined
+    if (orientation?.lock) {
       try {
         await orientation.lock('landscape')
       } catch {

@@ -1,9 +1,16 @@
 import { useState } from 'react'
-import { Button, Popconfirm, Radio, Upload, Typography, message } from 'antd'
-import { DownloadOutlined, FileTextOutlined, ImportOutlined } from '@ant-design/icons'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Button, Popconfirm, Radio, Typography, Upload, message } from 'antd'
+import {
+  DownloadOutlined,
+  FileTextOutlined,
+  ImportOutlined,
+  UndoOutlined,
+} from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { backupFileSchema } from '@/schemas/backup'
 import { applyBackup, buildBackup, clearLearningData, downloadJson, downloadXlsx } from '@/utils/backup'
+import { isUndoable, listRecentImports, undoImport, ImportJobError } from '@/utils/import-job'
 import './data.css'
 
 type ImportStrategy = 'skip' | 'overwrite'
@@ -181,6 +188,67 @@ export default function DataPage() {
           <Button danger>{t('data.danger.action')}</Button>
         </Popconfirm>
       </div>
+
+      <RecentImports />
+    </div>
+  )
+}
+
+/** 「最近导入」:所有走 runImport 底座的导入(scan/paper/words/backup)都可在此撤销。 */
+function RecentImports() {
+  const { t } = useTranslation()
+  const jobs = useLiveQuery(() => listRecentImports(), [])
+  const [undoing, setUndoing] = useState<string | null>(null)
+
+  async function doUndo(jobId: string) {
+    setUndoing(jobId)
+    try {
+      await undoImport(jobId)
+      message.success(t('data.recent.undoDone'))
+    } catch (e) {
+      if (e instanceof ImportJobError) {
+        message.warning(t(`data.recent.${e.code}`))
+      } else {
+        message.error(String(e))
+      }
+    } finally {
+      setUndoing(null)
+    }
+  }
+
+  return (
+    <div className="data-panel">
+      <div className="data-panel-title">{t('data.recent.title')}</div>
+      <Typography.Paragraph type="secondary">{t('data.recent.hint')}</Typography.Paragraph>
+      {(!jobs || jobs.length === 0) && (
+        <Typography.Text type="secondary">{t('data.recent.empty')}</Typography.Text>
+      )}
+      {jobs && jobs.length > 0 && (
+        <div className="data-recent-list">
+          {jobs.map((job) => {
+            const undoable = isUndoable(job)
+            return (
+              <div key={job.id} className="data-recent-row">
+                <span className="data-recent-label">{job.label}</span>
+                <span className="data-leader" aria-hidden />
+                <span className="data-recent-meta">
+                  <span>{new Date(job.createdAt).toLocaleString()}</span>
+                  <span className={undoable ? 'data-recent-undoable' : 'data-recent-status'}>
+                    {job.status === 'undone' ? t('data.recent.undone') : undoable ? t('data.recent.undoable') : t('data.recent.expired')}
+                  </span>
+                  {undoable && (
+                    <Popconfirm title={t('data.recent.undoConfirm')} onConfirm={() => void doUndo(job.id)}>
+                      <Button size="small" icon={<UndoOutlined />} loading={undoing === job.id}>
+                        {t('data.recent.undo')}
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

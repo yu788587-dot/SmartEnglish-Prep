@@ -9,6 +9,7 @@ import {
   EditOutlined,
   MenuOutlined,
   ReadOutlined,
+  ScanOutlined,
   SettingOutlined,
   StarOutlined,
   TranslationOutlined,
@@ -32,6 +33,7 @@ const TranslationListPage = lazy(() => import('@/modules/translation/Translation
 const TranslationWorkPage = lazy(() => import('@/modules/translation/TranslationWorkPage'))
 const ListeningListPage = lazy(() => import('@/modules/listening/ListeningListPage'))
 const ListeningWorkPage = lazy(() => import('@/modules/listening/ListeningWorkPage'))
+const ScanPage = lazy(() => import('@/modules/scan/ScanPage'))
 const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage'))
 const WordsPage = lazy(() => import('@/modules/words/WordsPage'))
 const WordDetailPage = lazy(() => import('@/modules/words/WordDetailPage'))
@@ -45,6 +47,7 @@ const NAV_KEYS = [
   'translation',
   'listening',
   'words',
+  'scan',
   'sky',
   'data',
   'settings',
@@ -58,6 +61,7 @@ const NAV_ICONS: Record<NavKey, React.ReactNode> = {
   translation: <TranslationOutlined />,
   listening: <CustomerServiceOutlined />,
   words: <BookOutlined />,
+  scan: <ScanOutlined />,
   sky: <StarOutlined />,
   data: <DatabaseOutlined />,
   settings: <SettingOutlined />,
@@ -239,6 +243,7 @@ export default function App() {
           <Route path="/translation/work/:id" element={<TranslationWorkPage />} />
           <Route path="/listening" element={<ListeningListPage />} />
           <Route path="/listening/work/:id" element={<ListeningWorkPage />} />
+          <Route path="/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/words" element={<WordsPage />} />
           <Route path="/words/:id" element={<WordDetailPage />} />

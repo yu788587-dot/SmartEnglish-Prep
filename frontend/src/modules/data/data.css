@@ -236,3 +236,47 @@
 .data-danger {
   border-color: var(--walnut);
 }
+
+/* 最近导入(撤销窗口) */
+.data-recent-list {
+  display: flex;
+  flex-direction: column;
+}
+.data-recent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--hairline);
+}
+.data-recent-row:last-child {
+  border-bottom: none;
+}
+.data-recent-label {
+  font-size: 14px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.data-leader {
+  flex: 1;
+  border-bottom: 1px dotted #c9bda6;
+  transform: translateY(-4px);
+  min-width: 24px;
+}
+.data-recent-meta {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  flex-wrap: wrap;
+}
+.data-recent-undoable {
+  color: var(--walnut-deep);
+}
+.data-recent-status {
+  color: var(--ink-tertiary);
+}
