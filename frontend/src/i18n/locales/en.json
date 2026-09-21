@@ -172,6 +172,17 @@
     "placeholder": "Ask the tutor… (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
     "needConfig": "No AI service configured yet. Add your API key in Settings to use the tutor.",
+    "localHit": "Answered directly from your local word book — no AI call.",
+    "toolTrace": "🔧 Tool calls: {{tools}}",
+    "contextInfo": "Context ≈ {{used}} / {{budget}} tokens (older turns auto-compressed)",
+    "writeConfirmTitle": "Tutor requests a write action",
+    "writeConfirmHint": "Write actions never run automatically — they are applied only after you confirm the diff.",
+    "writeConfirmOk": "Run it",
+    "writeConfirmCancel": "Decline",
+    "status": {
+      "thinking": "Thinking…",
+      "calling tools": "Calling tools…"
+    },
     "roles": {
       "default": "General study assistant",
       "strict-examiner": "Strict IELTS examiner",
@@ -598,6 +609,13 @@
     "loadFailed": "Failed to load config",
     "presetDeepSeek": "DeepSeek (official)",
     "presetSiliconFlow": "SiliconFlow",
+    "presetOllama": "Ollama (local)",
+    "presetLmStudio": "LM Studio (local)",
+    "apiKeyLocal": "Local inference needs no real key — keep the preset placeholder.",
+    "tutor": {
+      "title": "AI Tutor",
+      "hint": "Controls the per-request context budget: smaller budgets save tokens; older turns beyond the budget are compressed into a local summary."
+    },
     "presetCustom": "Custom",
     "theme": {
       "title": "Appearance",

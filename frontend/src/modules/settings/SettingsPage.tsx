@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Form, Input, Radio, Select, Typography, message } from 'antd'
+import { Button, Card, Form, Input, Radio, Select, Slider, Typography, message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { db } from '@/db'
 import { useSettings, type AiMode, type ThemeMode } from '@/stores/settings'
 import { aiConfigSchema, type AiConfig, PROVIDER_PRESETS } from '@/schemas/ai-config'
+import {
+  CONTEXT_MAX,
+  CONTEXT_MIN,
+  clampContextTokens,
+  loadTutorPrefs,
+  saveTutorPrefs,
+} from '@/utils/tutor-prefs'
 
 const AI_SETTINGS_KEY = 'ai'
 
@@ -21,6 +28,11 @@ export default function SettingsPage() {
   const setServerBaseUrl = useSettings((s) => s.setServerBaseUrl)
   const theme = useSettings((s) => s.theme)
   const setTheme = useSettings((s) => s.setTheme)
+  const [contextTokens, setContextTokens] = useState(6000)
+
+  useEffect(() => {
+    void loadTutorPrefs().then((p) => setContextTokens(p.maxContextTokens))
+  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -45,7 +57,12 @@ export default function SettingsPage() {
     setPreset(key)
     if (key !== 'custom') {
       const p = PROVIDER_PRESETS[key]
-      form.setFieldsValue({ baseUrl: p.baseUrl, model: p.model })
+      // 本地推理预设(ollama/lmstudio)附带占位 Key(schema 要求非空)
+      form.setFieldsValue({
+        baseUrl: p.baseUrl,
+        model: p.model,
+        apiKey: 'apiKey' in p ? p.apiKey : form.getFieldValue('apiKey'),
+      })
     }
   }
 
@@ -119,7 +136,18 @@ export default function SettingsPage() {
           >
             <Input placeholder="https://api.deepseek.com" />
           </Form.Item>
-          <Form.Item name="apiKey" label={t('settings.apiKey')} rules={[{ required: true }]}>
+          <Form.Item
+            name="apiKey"
+            label={t('settings.apiKey')}
+            rules={[{ required: true }]}
+            extra={
+              (preset === 'ollama' || preset === 'lmstudio') ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('settings.apiKeyLocal')}
+                </Typography.Text>
+              ) : undefined
+            }
+          >
             <Input.Password placeholder="sk-..." autoComplete="off" />
           </Form.Item>
           <Form.Item name="model" label={t('settings.model')} rules={[{ required: true }]}>
@@ -129,6 +157,28 @@ export default function SettingsPage() {
             {t('settings.save')}
           </Button>
         </Form>
+      </Card>
+
+      <Card title={t('settings.tutor.title')} style={{ marginBottom: 16 }}>
+        <Typography.Paragraph type="secondary">{t('settings.tutor.hint')}</Typography.Paragraph>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Slider
+            min={CONTEXT_MIN}
+            max={CONTEXT_MAX}
+            step={500}
+            value={contextTokens}
+            onChange={(v) => setContextTokens(v)}
+            onAfterChange={(v) => {
+              const next = { maxContextTokens: clampContextTokens(v) }
+              void saveTutorPrefs(next).then(() => message.success(t('settings.saved')))
+            }}
+            style={{ flex: 1, minWidth: 180 }}
+            tooltip={{ formatter: (v) => `${(v ?? 0) / 1000}k tokens` }}
+          />
+          <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap' }}>
+            {contextTokens} tokens
+          </Typography.Text>
+        </div>
       </Card>
 
       <Card title={t('settings.general')}>
@@ -146,6 +196,8 @@ function presetOptions() {
   return [
     { value: 'deepseek' as const, label: t('settings.presetDeepSeek') },
     { value: 'siliconflow' as const, label: t('settings.presetSiliconFlow') },
+    { value: 'ollama' as const, label: t('settings.presetOllama') },
+    { value: 'lmstudio' as const, label: t('settings.presetLmStudio') },
     { value: 'custom' as const, label: t('settings.presetCustom') },
   ]
 }

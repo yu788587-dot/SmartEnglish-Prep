@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useLocation } from 'react-router-dom'
-import { Button, Drawer, Input, Select, Typography } from 'antd'
+import { Button, Drawer, Input, Modal, Select, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import {
   BUILT_IN_ROLES,
@@ -10,7 +10,21 @@ import {
   type TutorMessage,
 } from '@/schemas/roles'
 import { AiNotConfiguredError } from '@/api/ai-client'
-import { gatewayChatStream } from '@/api/gateway'
+import { runTutorTurn } from '@/api/tutor-turn'
+import type { DiffPreview } from '@/utils/tutor-tools'
+import { wordKey } from '@/utils/words'
+import {
+  buildBudgetedMessages,
+  estimateMessagesTokens,
+  type BudgetMessage,
+} from '@/utils/context-budget'
+import {
+  formatLocalEntry,
+  looksLikeWordLookup,
+  routeIntent,
+  withIntentHint,
+} from '@/utils/tutor-router'
+import { loadTutorPrefs } from '@/utils/tutor-prefs'
 import { db, LOCAL_USER_ID } from '@/db'
 import i18n from '@/i18n'
 import './tutor.css'
@@ -37,6 +51,7 @@ export default function TutorDrawer({ open, onClose }: Props) {
   const [streaming, setStreaming] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [maxContextTokens, setMaxContextTokens] = useState(6000)
   const listRef = useRef<HTMLDivElement | null>(null)
 
   const customRoles = useLiveQuery(async () => {
@@ -50,7 +65,7 @@ export default function TutorDrawer({ open, onClose }: Props) {
     }
   }, [])
 
-  // 会话按角色持久化:切换角色时载入
+  // 会话按角色持久化:切换角色时载入;同时载入上下文预算
   useEffect(() => {
     if (!open) return
     void (async () => {
@@ -59,6 +74,7 @@ export default function TutorDrawer({ open, onClose }: Props) {
       setMessages(Array.isArray(msgs) ? msgs : [])
       setNotice(null)
     })()
+    void loadTutorPrefs().then((p) => setMaxContextTokens(p.maxContextTokens))
   }, [open, roleId])
 
   useEffect(() => {
@@ -73,7 +89,9 @@ export default function TutorDrawer({ open, onClose }: Props) {
       messages: msgs,
       updatedAt: new Date().toISOString(),
     })
-  }  async function send() {
+  }
+
+  async function send() {
     const text = input.trim()
     if (!text || busy) return
     setInput('')
@@ -82,23 +100,87 @@ export default function TutorDrawer({ open, onClose }: Props) {
       roleId === 'default' || roleId === 'strict-examiner' || roleId === 'encouraging-tutor'
         ? getBuiltInRole(roleId)
         : { id: roleId, prompt: customRolesText() }
-    const system = buildSystemPrompt(role.prompt, sceneKey, i18n.language)
-    const history = [...messages, { role: 'user' as const, content: text }]
+
+    const history: TutorMessage[] = [...messages, { role: 'user', content: text }]
     setMessages(history)
     setBusy(true)
     setStreaming('')
+
     try {
-      const full = await gatewayChatStream(
-        [
-          { role: 'system', content: system },
-          ...history.slice(-10).map((m) => ({ role: m.role, content: m.content })),
-        ],
-        (delta) => setStreaming((s) => s + delta),
+      // 本地词库缓存优先命中:单词条查询直接本地直答,零模型成本
+      const lookupWord = looksLikeWordLookup(text)
+      if (lookupWord) {
+        const key = wordKey(lookupWord)
+        const note = await db.notes
+          .filter((n) => n.userId === LOCAL_USER_ID && !n.deletedAt && wordKey(n.word) === key)
+          .first()
+        if (note) {
+          const done: TutorMessage[] = [
+            ...history,
+            { role: 'assistant', content: formatLocalEntry(note) },
+          ]
+          setMessages(done)
+          await persist(done)
+          setNotice(t('tutor.localHit'))
+          return
+        }
+      }
+
+      // 意图路由:给 system 附加行为提示(零成本)
+      const intent = routeIntent(text)
+      const system = withIntentHint(
+        buildSystemPrompt(role.prompt, sceneKey, i18n.language),
+        intent,
       )
-      const done: TutorMessage[] = [...history, { role: 'assistant', content: full }]
+
+      // 上下文预算:滑动窗口 + 本地摘要压缩
+      const budgeted = buildBudgetedMessages(
+        system,
+        history.map((m) => ({ role: m.role, content: m.content })),
+        maxContextTokens,
+      )
+
+      // 写操作 diff 确认:Modal 异步等待用户裁决
+      const confirmWrite = (preview: DiffPreview) =>
+        new Promise<boolean>((resolve) => {
+          Modal.confirm({
+            title: t('tutor.writeConfirmTitle'),
+            content: (
+              <div className="tutor-diff">
+                <div className="tutor-diff-title">{preview.title}</div>
+                {preview.rows.map((r, i) => (
+                  <div key={i} className="tutor-diff-row">
+                    <span className="tutor-diff-field">{r.field}</span>
+                    <span className="tutor-diff-before">{r.before}</span>
+                    <span className="tutor-diff-arrow">→</span>
+                    <span className="tutor-diff-after">{r.after}</span>
+                  </div>
+                ))}
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('tutor.writeConfirmHint')}
+                </Typography.Text>
+              </div>
+            ),
+            okText: t('tutor.writeConfirmOk'),
+            cancelText: t('tutor.writeConfirmCancel'),
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          })
+        })
+
+      const { content, toolTrace } = await runTutorTurn({
+        baseMessages: budgeted.map((m) => ({ role: m.role, content: m.content })),
+        onStatus: (s) => setStreaming(t(`tutor.status.${s}`, { defaultValue: '…' })),
+        confirmWrite,
+      })
+
+      const done: TutorMessage[] = [...history, { role: 'assistant', content }]
       setMessages(done)
       setStreaming('')
       await persist(done)
+      if (toolTrace.length > 0) {
+        setNotice(t('tutor.toolTrace', { tools: toolTrace.join(' → ') }))
+      }
     } catch (e) {
       setStreaming('')
       setNotice(
@@ -126,6 +208,11 @@ export default function TutorDrawer({ open, onClose }: Props) {
     setMessages([])
   }
 
+  // 上下文占用指示(粗估,供用户感知成本)
+  const historyTokens = estimateMessagesTokens(
+    messages.map((m) => ({ role: m.role, content: m.content })) as BudgetMessage[],
+  )
+
   return (
     <Drawer
       placement="right"
@@ -149,6 +236,9 @@ export default function TutorDrawer({ open, onClose }: Props) {
           style={{ width: '100%' }}
           options={roleOptions}
         />
+        <Typography.Text type="secondary" className="tutor-context-info">
+          {t('tutor.contextInfo', { used: historyTokens, budget: maxContextTokens })}
+        </Typography.Text>
       </div>
 
       <div className="tutor-list" ref={listRef}>

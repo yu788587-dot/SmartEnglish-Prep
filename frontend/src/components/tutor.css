@@ -1,4 +1,44 @@
 /* ————— AI 助教:书页边的问询条 ————— */
+.tutor-context-info {
+  display: block;
+  font-size: 11.5px;
+  margin-top: 6px;
+}
+
+/* 写操作 diff 预览(Modal 内) */
+.tutor-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tutor-diff-title {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 14px;
+}
+.tutor-diff-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.tutor-diff-field {
+  min-width: 64px;
+  color: var(--ink-tertiary);
+}
+.tutor-diff-before {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+  text-decoration-color: var(--verdict-wrong);
+}
+.tutor-diff-arrow {
+  color: var(--walnut);
+}
+.tutor-diff-after {
+  color: var(--walnut-deep);
+  font-weight: 600;
+}
+
 .tutor-fab {
   position: fixed;
   right: 28px;

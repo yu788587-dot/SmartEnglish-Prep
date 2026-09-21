@@ -22,9 +22,21 @@ export async function loadAiConfig(): Promise<AiConfig> {
   return parsed.data
 }
 
+export interface ToolCall {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
+}
+
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant'
+  role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  /** assistant 消息携带的工具调用请求(M20 function calling) */
+  tool_calls?: ToolCall[]
+  /** tool 消息对应的调用 id */
+  tool_call_id?: string
+  /** tool 消息的工具名 */
+  name?: string
 }
 
 export interface ChatOptions {
@@ -32,6 +44,8 @@ export interface ChatOptions {
   json?: boolean
   temperature?: number
   signal?: AbortSignal
+  /** OpenAI function calling 工具定义;仅直连模式透传 */
+  tools?: unknown[]
 }
 
 export class AiRequestError extends Error {
@@ -44,12 +58,26 @@ export class AiRequestError extends Error {
   }
 }
 
-/** OpenAI 兼容 /chat/completions,非流式。 */
-export async function chat(
+function serializeMessages(messages: ChatMessage[]): unknown[] {
+  // 序列化保留 tool 轮次字段;剔除 undefined 避免部分服务商 400
+  return messages.map((m) => {
+    const out: Record<string, unknown> = { role: m.role, content: m.content }
+    if (m.tool_calls) out.tool_calls = m.tool_calls
+    if (m.tool_call_id) out.tool_call_id = m.tool_call_id
+    if (m.name) out.name = m.name
+    return out
+  })
+}
+
+/**
+ * 非流式对话,返回完整响应消息(含 tool_calls)。
+ * chat() 的底层;M20 助教工具编排使用。
+ */
+export async function chatRaw(
   config: AiConfig,
   messages: ChatMessage[],
   opts: ChatOptions = {},
-): Promise<string> {
+): Promise<{ content: string; toolCalls: ToolCall[] }> {
   const res = await fetch(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -58,9 +86,10 @@ export async function chat(
     },
     body: JSON.stringify({
       model: config.model,
-      messages,
+      messages: serializeMessages(messages),
       temperature: opts.temperature ?? 0.3,
       ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+      ...(opts.tools && opts.tools.length > 0 ? { tools: opts.tools } : {}),
     }),
     signal: opts.signal,
   })
@@ -68,9 +97,24 @@ export async function chat(
     throw new AiRequestError(`AI request failed with HTTP ${res.status}`, res.status)
   }
   const data: unknown = await res.json()
-  const content = (data as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]
-    ?.message?.content
-  if (typeof content !== 'string') {
+  const message = (data as { choices?: { message?: Record<string, unknown> }[] })?.choices?.[0]
+    ?.message
+  if (!message) {
+    throw new AiRequestError('AI response has no message content')
+  }
+  const content = typeof message.content === 'string' ? message.content : ''
+  const toolCalls = Array.isArray(message.tool_calls) ? (message.tool_calls as ToolCall[]) : []
+  return { content, toolCalls }
+}
+
+/** OpenAI 兼容 /chat/completions,非流式。 */
+export async function chat(
+  config: AiConfig,
+  messages: ChatMessage[],
+  opts: ChatOptions = {},
+): Promise<string> {
+  const { content } = await chatRaw(config, messages, opts)
+  if (!content) {
     throw new AiRequestError('AI response has no message content')
   }
   return content

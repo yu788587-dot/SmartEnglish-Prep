@@ -172,6 +172,17 @@
     "placeholder": "向助教提问…(Enter 发送,Shift+Enter 换行)",
     "send": "发送",
     "needConfig": "还没有配置 AI 服务。去设置页填入 API Key 后即可使用助教。",
+    "localHit": "已从本地词库直接命中,未调用 AI。",
+    "toolTrace": "🔧 工具调用:{{tools}}",
+    "contextInfo": "上下文 ≈ {{used}} / {{budget}} tokens(超出部分自动压缩)",
+    "writeConfirmTitle": "助教请求执行写操作",
+    "writeConfirmHint": "写操作不会自动执行——确认 diff 后才会写入本地数据。",
+    "writeConfirmOk": "确认执行",
+    "writeConfirmCancel": "拒绝",
+    "status": {
+      "thinking": "思考中…",
+      "calling tools": "调用工具…"
+    },
     "roles": {
       "default": "通用学习助手",
       "strict-examiner": "严厉的雅思考官",
@@ -598,6 +609,13 @@
     "loadFailed": "配置读取失败",
     "presetDeepSeek": "DeepSeek 官方",
     "presetSiliconFlow": "SiliconFlow 硅基流动",
+    "presetOllama": "Ollama(本机)",
+    "presetLmStudio": "LM Studio(本机)",
+    "apiKeyLocal": "本地推理服务无需真实 Key,保留预设占位值即可。",
+    "tutor": {
+      "title": "AI 助教",
+      "hint": "控制单次对话的上下文预算:更小的预算更省 token,超出的旧对话会自动压缩成本地摘要。"
+    },
     "presetCustom": "自定义",
     "theme": {
       "title": "外观",
