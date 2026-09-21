@@ -46,7 +46,7 @@
   transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .listen-row:hover {
-  background: rgba(138, 90, 59, 0.05);
+  background: var(--wash);
 }
 .listen-row-title {
   font-family: var(--font-serif);
@@ -54,7 +54,7 @@
 }
 .listen-leader {
   flex: 1;
-  border-bottom: 1px dotted #c9bda6;
+  border-bottom: 1px dotted var(--hairline-strong);
   transform: translateY(-4px);
   min-width: 24px;
 }
@@ -67,7 +67,7 @@
   align-items: baseline;
 }
 .listen-arrow {
-  color: #b7a98e;
+  color: var(--ink-tertiary);
   transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .listen-row:hover .listen-arrow {
@@ -180,11 +180,11 @@
   transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .listen-cue:hover {
-  background: rgba(138, 90, 59, 0.05);
+  background: var(--wash);
 }
 .listen-cue.is-active {
   border-left: 2px solid var(--walnut);
-  background: rgba(138, 90, 59, 0.05);
+  background: var(--wash);
 }
 .listen-cue-time {
   font-size: 12px;

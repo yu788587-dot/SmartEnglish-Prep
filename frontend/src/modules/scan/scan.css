@@ -147,7 +147,7 @@
 }
 .scan-leader {
   flex: 1;
-  border-bottom: 1px dotted #c9bda6;
+  border-bottom: 1px dotted var(--hairline-strong);
   transform: translateY(-4px);
   min-width: 24px;
 }

@@ -26,7 +26,7 @@
   transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .toc-row:hover {
-  background: rgba(138, 90, 59, 0.05);
+  background: var(--wash);
 }
 .toc-num {
   font-family: var(--font-serif);
@@ -41,7 +41,7 @@
 }
 .toc-leader {
   flex: 1;
-  border-bottom: 1px dotted #c9bda6;
+  border-bottom: 1px dotted var(--hairline-strong);
   transform: translateY(-4px);
   min-width: 24px;
 }
@@ -61,7 +61,7 @@
   font-variant-numeric: tabular-nums;
 }
 .toc-arrow {
-  color: #b7a98e;
+  color: var(--ink-tertiary);
   transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .toc-row:hover .toc-arrow {
@@ -234,10 +234,10 @@
   font-size: 14px;
 }
 .q-mark.ok {
-  color: #4e7d4e;
+  color: var(--verdict-correct);
 }
 .q-mark.bad {
-  color: #b04a33;
+  color: var(--verdict-wrong);
 }
 .q-options {
   display: flex;
@@ -246,10 +246,10 @@
   padding-left: 28px;
 }
 .q-item.is-correct {
-  background: linear-gradient(to right, rgba(78, 125, 78, 0.05), transparent 65%);
+  background: linear-gradient(to right, color-mix(in srgb, var(--verdict-correct) 6%, transparent), transparent 65%);
 }
 .q-item.is-wrong {
-  background: linear-gradient(to right, rgba(176, 74, 51, 0.05), transparent 65%);
+  background: linear-gradient(to right, color-mix(in srgb, var(--verdict-wrong) 6%, transparent), transparent 65%);
 }
 .q-review {
   margin: 10px 0 0 28px;
@@ -308,12 +308,12 @@
   color: var(--walnut-deep);
   font-size: 13px;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(43, 38, 34, 0.14);
+  box-shadow: 0 6px 18px var(--shadow-lift);
   animation: lens-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .lens-trigger:hover {
   background: var(--walnut);
-  color: #fdf9f2;
+  color: var(--on-walnut);
 }
 .lens-panel {
   position: fixed;
@@ -321,7 +321,7 @@
   background: var(--paper-raised);
   border: 1px solid var(--hairline);
   border-radius: 12px;
-  box-shadow: 0 18px 48px rgba(43, 38, 34, 0.18);
+  box-shadow: 0 18px 48px var(--shadow-float);
   max-height: 440px;
   display: flex;
   flex-direction: column;

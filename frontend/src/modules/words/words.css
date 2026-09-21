@@ -28,7 +28,7 @@
   border-bottom: 1px solid var(--hairline);
 }
 .word-row:hover {
-  background: rgba(138, 90, 59, 0.03);
+  background: var(--wash);
 }
 .word-row.is-mastered {
   opacity: 0.6;

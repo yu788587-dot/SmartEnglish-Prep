@@ -138,7 +138,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               alignItems: 'center',
               gap: 12,
               paddingInline: 12,
-              borderBottom: '1px solid #E9E2D5',
+              borderBottom: '1px solid var(--hairline-soft)',
             }}
           >
             <Button
@@ -173,7 +173,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           </Drawer>
         </>
       ) : (
-        <Sider width={208} theme="light" style={{ borderRight: '1px solid #E9E2D5' }}>
+        <Sider width={208} theme="light" style={{ borderRight: '1px solid var(--hairline-soft)' }}>
           <div style={{ padding: '20px 16px 12px' }}>
             <div
               role="heading"
@@ -188,7 +188,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             >
               {t('app.title')}
             </div>
-            <div style={{ fontSize: 12, color: '#5d5347' }}>{t('app.tagline')}</div>
+            <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{t('app.tagline')}</div>
           </div>
           {menu}
         </Sider>
@@ -201,7 +201,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               justifyContent: 'flex-end',
               alignItems: 'center',
               paddingInline: 24,
-              borderBottom: '1px solid #E9E2D5',
+              borderBottom: '1px solid var(--hairline-soft)',
             }}
           >
             {langSelect}
