@@ -85,7 +85,18 @@
       "unpinned": "未钉",
       "pin": "钉起点",
       "pressPlay": "按播放开始精听;字幕会跟随进度逐句定位。",
-      "hint": "提示:循环本句 = 把 A/B 钉在当前句两端;纯文本字幕先用“钉起点”标注每句起点,即可句级循环。练习时长自动计入台账。"
+      "hint": "提示:循环本句 = 把 A/B 钉在当前句两端;纯文本字幕先用“钉起点”标注每句起点,即可句级循环。练习时长自动计入台账。",
+      "immersive": "沉浸模式",
+      "exitImmersive": "退出沉浸",
+      "landscape": "横屏",
+      "fontSize": "字号",
+      "fontFamily": "字体",
+      "fontSerif": "衬线",
+      "fontSans": "无衬线",
+      "lineHeight": "行距",
+      "estimated": "按句长估算",
+      "prefsSaved": "偏好已保存",
+      "immersiveHint": "沉浸模式下,字幕横屏滚动、当前句居中高亮;点句可跳转。逐词高亮为估算,非精确对齐。"
     }
   },
   "tutor": {

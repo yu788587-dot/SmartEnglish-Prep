@@ -214,9 +214,182 @@
   margin-top: 16px;
   font-size: 12.5px;
 }
+.listen-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.listen-immersive-hint {
+  font-size: 12.5px;
+  line-height: 1.7;
+  max-width: 340px;
+}
 
 @media (max-width: 960px) {
   .listen-body {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ————— M17: 沉浸横屏字幕轨道 ————— */
+
+.listen-immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  /* 沉浸模式强制横屏布局:即使设备在竖屏也用横向轨道 */
+}
+
+.listen-immersive-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--paper-raised);
+  flex-shrink: 0;
+}
+.listen-immersive-title {
+  flex: 1;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.listen-immersive-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+.listen-track-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 24px;
+}
+
+.listen-track {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  /* 隐藏滚动条(沉浸感) */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 24px 0;
+}
+.listen-track::-webkit-scrollbar {
+  display: none;
+}
+
+.listen-track-cue {
+  flex-shrink: 0;
+  max-width: 70%;
+  padding: 12px 24px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink-tertiary);
+  font: inherit;
+  opacity: 0.4;
+  transition:
+    opacity 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 200ms,
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: scale(0.85);
+  scroll-snap-align: center;
+}
+.listen-track-cue:hover {
+  opacity: 0.7;
+  color: var(--ink-soft);
+}
+.listen-track-cue.is-active {
+  opacity: 1;
+  color: var(--ink);
+  transform: scale(1);
+  background: var(--wash);
+  border-left: 3px solid var(--walnut);
+}
+
+/* 逐词高亮:done = 已读过,todo = 未读到 */
+.word-done {
+  color: var(--walnut-deep);
+  font-weight: 600;
+}
+.word-todo {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.listen-immersive-bottom {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--hairline);
+  background: var(--paper-raised);
+}
+.listen-estimated {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.listen-immersive-controls {
+  justify-content: center;
+  border-bottom: none;
+  padding: 0;
+}
+
+/* ————— 偏好面板 ————— */
+
+.listen-prefs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px;
+  min-width: 280px;
+}
+.listen-prefs-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.listen-prefs-label {
+  font-size: 13px;
+  color: var(--ink-soft);
+  min-width: 48px;
+  white-space: nowrap;
+}
+.listen-prefs-value {
+  font-size: 12px;
+  color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: right;
+}
+
+/* 沉浸模式在小屏上更紧凑 */
+@media (max-width: 768px) {
+  .listen-track-cue {
+    max-width: 85%;
+  }
+  .listen-immersive-controls {
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }

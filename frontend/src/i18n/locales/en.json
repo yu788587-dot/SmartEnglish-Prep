@@ -85,7 +85,18 @@
       "unpinned": "unpinned",
       "pin": "Pin start",
       "pressPlay": "Press play to start; subtitles follow the progress sentence by sentence.",
-      "hint": "Tip: Loop sentence pins A/B to the current cue; for plain-text subtitles pin each start first. Session time is tracked automatically."
+      "hint": "Tip: Loop sentence pins A/B to the current cue; for plain-text subtitles pin each start first. Session time is tracked automatically.",
+      "immersive": "Immersive",
+      "exitImmersive": "Exit",
+      "landscape": "Landscape",
+      "fontSize": "Font size",
+      "fontFamily": "Font",
+      "fontSerif": "Serif",
+      "fontSans": "Sans",
+      "lineHeight": "Line height",
+      "estimated": "Estimated by length",
+      "prefsSaved": "Preferences saved",
+      "immersiveHint": "In immersive mode, subtitles scroll horizontally with the current sentence centered and highlighted; tap to seek. Word highlighting is estimated, not precisely aligned."
     }
   },
   "tutor": {
