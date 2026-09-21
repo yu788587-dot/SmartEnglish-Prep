@@ -1,0 +1,313 @@
+/* ————— M19:试卷整张呈现 ————— */
+.papers-page,
+.papers-work {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+.papers-empty {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.papers-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 5;
+}
+.papers-title {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 18px;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.papers-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+/* 工具条:视图切换 + 缩放 + 进度 */
+.papers-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.papers-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.papers-zoom-label,
+.papers-zoom-value {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+  white-space: nowrap;
+}
+.papers-zoom-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+}
+.papers-progress {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-left: auto;
+}
+
+/* ——— 整卷视图:transform 缩放 ——— */
+.papers-whole {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+}
+.papers-page-card {
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 20px 24px;
+}
+.papers-zoom-wrap {
+  overflow: auto;
+}
+.papers-zoom-inner {
+  transform-origin: top center;
+  margin: 0 auto;
+}
+.papers-zoom-inner img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.papers-whole-hint {
+  display: block;
+  text-align: center;
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+
+/* 整卷文本块 */
+.papers-block-heading {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  margin: 14px 0 8px;
+}
+.papers-block-instructions {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  background: var(--wash);
+  border-left: 3px solid var(--walnut);
+  padding: 8px 12px;
+  border-radius: 0 6px 6px 0;
+  line-height: 1.7;
+}
+.papers-block-passage {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.9;
+  margin: 10px 0;
+}
+.papers-block-question {
+  font-size: 14.5px;
+  line-height: 1.8;
+  margin: 8px 0;
+}
+.papers-block-image {
+  color: var(--ink-tertiary);
+  font-size: 13px;
+  text-align: center;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: 8px;
+  padding: 24px;
+}
+
+/* ——— 切分视图:卷面文档 + 判分旁注栏 ——— */
+.papers-split {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: 28px;
+  padding-top: 20px;
+  align-items: start;
+}
+.papers-doc {
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 24px 28px;
+}
+.papers-sec-title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  margin: 18px 0 4px;
+}
+.papers-sec-kind {
+  display: inline-block;
+  font-size: 11.5px;
+  color: var(--walnut-deep);
+  border: 1px solid var(--walnut);
+  border-radius: 999px;
+  padding: 1px 10px;
+  margin-bottom: 8px;
+}
+
+/* 旁注栏 */
+.papers-side-progress {
+  margin-bottom: 16px;
+}
+.papers-side-bar {
+  height: 4px;
+  background: var(--hairline);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.papers-side-bar span {
+  display: block;
+  height: 100%;
+  background: var(--walnut);
+  transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.papers-groups {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.papers-groups button {
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: none;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 2px 12px;
+  cursor: pointer;
+  transition:
+    color 160ms,
+    border-color 160ms,
+    background-color 160ms;
+}
+.papers-groups button:hover {
+  color: var(--walnut-deep);
+  border-color: var(--walnut);
+  background: var(--wash);
+}
+
+.papers-score {
+  background: var(--wash);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.papers-score-number {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.papers-score-total {
+  font-size: 16px;
+  color: var(--ink-tertiary);
+}
+.papers-score-percent {
+  font-size: 15px;
+  color: var(--walnut-deep);
+}
+.papers-score-label {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  margin-left: auto;
+}
+
+.papers-q-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.papers-q-item {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--paper-raised);
+}
+.papers-q-item.is-correct {
+  border-color: var(--verdict-correct);
+}
+.papers-q-item.is-wrong {
+  border-color: var(--verdict-wrong);
+}
+.papers-q-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.papers-q-num {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--walnut-deep);
+  min-width: 20px;
+}
+.papers-q-stem {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.papers-q-mark.ok {
+  color: var(--verdict-correct);
+}
+.papers-q-mark.bad {
+  color: var(--verdict-wrong);
+}
+.papers-q-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 28px;
+}
+.papers-gap-input {
+  margin-left: 28px;
+  max-width: 260px;
+}
+.papers-q-review {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding-left: 28px;
+  font-size: 13px;
+}
+.papers-q-explanation {
+  border-top: 1px dotted var(--hairline);
+  padding-top: 6px;
+  margin-top: 4px !important;
+  margin-bottom: 0 !important;
+  font-size: 12.5px;
+}
+
+@media (max-width: 960px) {
+  .papers-split {
+    grid-template-columns: 1fr;
+  }
+  .papers-progress {
+    margin-left: 0;
+  }
+}

@@ -34,6 +34,8 @@ const TranslationWorkPage = lazy(() => import('@/modules/translation/Translation
 const ListeningListPage = lazy(() => import('@/modules/listening/ListeningListPage'))
 const ListeningWorkPage = lazy(() => import('@/modules/listening/ListeningWorkPage'))
 const ScanPage = lazy(() => import('@/modules/scan/ScanPage'))
+const PaperListPage = lazy(() => import('@/modules/papers/PaperListPage'))
+const PaperWorkPage = lazy(() => import('@/modules/papers/PaperWorkPage'))
 const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage'))
 const WordsPage = lazy(() => import('@/modules/words/WordsPage'))
 const WordDetailPage = lazy(() => import('@/modules/words/WordDetailPage'))
@@ -69,8 +71,9 @@ const NAV_ICONS: Record<NavKey, React.ReactNode> = {
 
 function currentNav(pathname: string): NavKey {
   const first = pathname.split('/')[1]
-  // 听写挂在独立路由上,但它是单词本的一种模式,高亮仍归「单词」
-  const key = first === 'dictation' ? 'words' : first
+  // 听写挂在独立路由上,但它是单词本的一种模式,高亮仍归「单词」;
+  // 试卷同理归「阅读」(M19:整卷视图与切分视图都是阅读判分的延伸)
+  const key = first === 'dictation' ? 'words' : first === 'papers' ? 'reading' : first
   return (NAV_KEYS as readonly string[]).includes(key) ? (key as NavKey) : 'dashboard'
 }
 
@@ -244,6 +247,8 @@ export default function App() {
           <Route path="/listening" element={<ListeningListPage />} />
           <Route path="/listening/work/:id" element={<ListeningWorkPage />} />
           <Route path="/scan" element={<ScanPage />} />
+          <Route path="/papers" element={<PaperListPage />} />
+          <Route path="/papers/:id" element={<PaperWorkPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/words" element={<WordsPage />} />
           <Route path="/words/:id" element={<WordDetailPage />} />

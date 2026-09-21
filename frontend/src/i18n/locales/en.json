@@ -55,6 +55,30 @@
     "defaultTitle": "Scan batch",
     "hint": "Tip: the first run downloads eng+chi_sim packs (~15MB) online; they are cached locally afterwards and work offline. Recognition is an estimate — low-confidence segments are flagged for proofreading."
   },
+  "papers": {
+    "entry": "Paper library",
+    "exam": {
+      "ielts_t2": "IELTS T2",
+      "ielts_t1": "IELTS T1",
+      "cet4": "CET-4",
+      "cet6": "CET-6"
+    },
+    "list": {
+      "title": "Papers · Full view",
+      "subtitle": "Imported exam papers: whole-paper view for the original (zoomable), split view for answering and scoring — answer states are shared.",
+      "empty": "No papers yet — import one via Scan.",
+      "goScan": "Go to Scan",
+      "pages": "pages"
+    },
+    "work": {
+      "back": "Library",
+      "whole": "Whole",
+      "split": "Split",
+      "zoom": "Zoom",
+      "gapPlaceholder": "Type your answer",
+      "wholeHint": "Switch to Split view to answer and score; answer states are shared across views."
+    }
+  },
   "sky": {
     "back": "Notebook",
     "aria": "Word-relationship sky map: drag to rotate, click a star to open its entry",

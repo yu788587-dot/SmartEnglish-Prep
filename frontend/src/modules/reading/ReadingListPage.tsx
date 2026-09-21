@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { Typography } from 'antd'
+import { Button, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { ArrowRightOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, FileImageOutlined } from '@ant-design/icons'
 import { db } from '@/db'
 import { ensureSeeded } from '@/db/seed'
 import { useEffect } from 'react'
@@ -58,6 +58,12 @@ export default function ReadingListPage() {
       <Typography.Paragraph type="secondary" style={{ maxWidth: '52ch' }}>
         {t('reading.list.subtitle')}
       </Typography.Paragraph>
+
+      <div style={{ marginBottom: 8 }}>
+        <Button icon={<FileImageOutlined />} onClick={() => navigate('/papers')}>
+          {t('papers.entry')}
+        </Button>
+      </div>
 
       <div className="toc" role="list">
         {rowsFallback.map((row, i) => (
