@@ -12,21 +12,36 @@ import { wordKey } from '@/utils/words'
 import './sky.css'
 
 /**
- * 单词关系星空图(M16 · 功能六)。
+ * 单词关系星空图(M16 · 功能六 / M25 视觉重构)。
  *
  * 节点 = 单词本词条,边 = M13 的 wordLinks 关系。Three.js 走路由级 lazy chunk,
  * 不进主包。视觉映射:大小→熟练度,亮度→复习次数,颜色→掌握状态(陌生/学习中/已掌握)。
  *
- * 布局:Fibonacci 球面(sunflower)给初值 → 力导向松弛 N 轮(弹簧+排斥)稳定后静态渲染。
- * 交互:OrbitControls 阻尼旋转;Raycaster 拾取 → 相机弧线飞行 → 淡入 M14 详情页。
- * 性能:节点上限 800、DPR 上限 2、连续低帧自动降 pixelRatio。
+ * M25 变更:
+ * - 视觉:深黑→深蓝渐变夜空(两主题都保持黑底,由 CSS 渐变 + alpha 渲染器实现);
+ *   第二组 Points 画 600 颗静态细星(低频正弦轻闪);主粒子改小而锐利的蓝光点
+ *   (核心 ≤30% 半径 + 窄晕快速衰减、AdditiveBlending、屏上 6–20px)。
+ *   根因修复:旧 shader 把「像素尺寸」直接当 aSize 用,又乘 300/-mv.z,
+ *   相机距离 ~8 时精灵被放大到数百像素 → 这就是"大光斑光圈"。现按
+ *   「初始相机距离下等于目标像素」换算世界尺度,并 clamp 到 [1, 56]px。
+ * - 交互:rotateSpeed 0.6→1.15、dampingFactor 0.08→0.14(实测标定),关闭平移,
+ *   单指旋转 + 双指缩放,拾取阈值随相机距离自适应,拖拽 >6px 不触发选星。
+ * - 精致化:悬停/拾取焦点光环 +1.15×、其余微降亮;0.6s 入场"点亮"(逐点错峰的纯 uniform 动画)。
  *
- * 配色严格取自纸感世界 CSS 变量(paper-sunken / ink / walnut / walnut-deep / hairline-strong),
- * 深浅色由 :root[data-theme] 反转同名变量,组件无需改动。
+ * 配色走 index.css 的 --sky-* 变量(两主题同名同值:星空是恒定夜空场景)。
  */
 
 const NODE_CAP = 800
 const RELAX_ITERS = 60
+/** 静态细星数量(计划区间 300–800) */
+const STAR_COUNT = 600
+/** 入场点亮时长 */
+const REVEAL_MS = 600
+/** 节点屏上尺寸区间(px,以初始相机距离为基准) */
+const NODE_PX_MIN = 6
+const NODE_PX_MAX = 20
+/** 拾取容差(px,按相机距离换算成世界单位) */
+const PICK_RADIUS_PX = 12
 
 interface GraphNode {
   id: string
@@ -105,6 +120,27 @@ function readVar(name: string, fallback: string): string {
   return v || fallback
 }
 
+/** 静态细星:大球壳上的一次性随机分布(第二组 Points,与主粒子分开绘制) */
+function buildStars(radius: number): { positions: Float32Array; sizes: Float32Array; phases: Float32Array } {
+  const positions = new Float32Array(STAR_COUNT * 3)
+  const sizes = new Float32Array(STAR_COUNT)
+  const phases = new Float32Array(STAR_COUNT)
+  const pxToWorld = radius / 300
+  for (let i = 0; i < STAR_COUNT; i++) {
+    // 球壳上均匀取向
+    const u = Math.random() * 2 - 1
+    const theta = Math.random() * Math.PI * 2
+    const r = Math.sqrt(Math.max(0, 1 - u * u))
+    const shell = radius * (0.85 + Math.random() * 0.3)
+    positions[i * 3] = Math.cos(theta) * r * shell
+    positions[i * 3 + 1] = u * shell
+    positions[i * 3 + 2] = Math.sin(theta) * r * shell
+    sizes[i] = (1.1 + Math.random() * 1.6) * pxToWorld // 屏上约 1.1–2.7px
+    phases[i] = Math.random() * Math.PI * 2
+  }
+  return { positions, sizes, phases }
+}
+
 export default function SkyPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -155,45 +191,57 @@ export default function SkyPage() {
     let raf = 0
     const width = el.clientWidth || 1
     const height = el.clientHeight || 1
+    const camDist = graph.R * 3.2
+    /** 世界尺度 ↔ 屏上像素:初始相机距离下 1px 对应多少世界单位 */
+    const worldPerPx = camDist / 300
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(readVar('--paper-sunken', '#f1ebe0'))
 
     const camera = new THREE.PerspectiveCamera(55, width / height, 0.1, 1000)
-    camera.position.set(0, 0, graph.R * 3.2)
+    camera.position.set(0, 0, camDist)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
+    // alpha 渲染器:夜空渐变由 sky.css 提供(两主题都保持黑底)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    renderer.setClearColor(0x000000, 0)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)) // DPR 上限 2
     renderer.setSize(width, height)
     el.appendChild(renderer.domElement)
 
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true // 惯性
-    controls.dampingFactor = 0.08
-    controls.rotateSpeed = 0.6
+    controls.dampingFactor = 0.14 // M25:0.08 → 0.14(实测标定,更强的跟手阻尼)
+    controls.rotateSpeed = 1.15 // M25:0.6 → 1.15(同位移旋转角约 1.9×)
+    controls.zoomSpeed = 1.2
+    controls.enablePan = false // 只转不挪,避免把星图推出视野
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }
     controls.minDistance = graph.R * 1.2
     controls.maxDistance = graph.R * 8
 
-    // 颜色按掌握状态(取世界变量,深浅色自动反转)
-    const colNew = new THREE.Color(readVar('--walnut', '#8a5a3b')) // 陌生:胡桃(需注意)
-    const colLearning = new THREE.Color(readVar('--ink', '#2b2622')) // 学习中:墨
-    const colMastered = new THREE.Color(readVar('--walnut-deep', '#6e4429')) // 已掌握:深胡桃
+    // 颜色:星空恒定配色(两主题同名同值,见 index.css --sky-*)
+    const colNew = new THREE.Color(readVar('--sky-node-new', '#4dd0ff')) // 陌生:亮青蓝
+    const colLearning = new THREE.Color(readVar('--sky-node-learning', '#4d8dff')) // 学习中:中蓝
+    const colMastered = new THREE.Color(readVar('--sky-node-mastered', '#3f5fd9')) // 已掌握:深靛蓝
+    const colStar = new THREE.Color(readVar('--sky-star', '#cfe0ff'))
 
     const n = graph.nodes.length
     const positions = new Float32Array(n * 3)
     const sizes = new Float32Array(n)
     const colors = new Float32Array(n * 3)
     const brightness = new Float32Array(n)
+    const indices = new Float32Array(n)
     graph.nodes.forEach((node, i) => {
       node.pos.toArray(positions, i * 3)
-      sizes[i] = 18 + (node.mastery / 5) * 34 // 大小映射熟练度 0..5 → 18..52
+      // 屏上 6–20px(以初始相机距离为基准换算成世界尺度)
+      const px = NODE_PX_MIN + (node.mastery / 5) * (NODE_PX_MAX - NODE_PX_MIN)
+      sizes[i] = px * worldPerPx
       const st = masteryState(node.mastery)
       const c = st === 'mastered' ? colMastered : st === 'learning' ? colLearning : colNew
       colors[i * 3] = c.r
       colors[i * 3 + 1] = c.g
       colors[i * 3 + 2] = c.b
       const rc = Math.min(node.reviews, 10) / 10 // 亮度映射复习次数
-      brightness[i] = 0.55 + rc * 0.45
+      brightness[i] = 0.6 + rc * 0.4
+      indices[i] = i
     })
 
     const geo = new THREE.BufferGeometry()
@@ -201,35 +249,52 @@ export default function SkyPage() {
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
     geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3))
     geo.setAttribute('aBright', new THREE.BufferAttribute(brightness, 1))
+    geo.setAttribute('aIndex', new THREE.BufferAttribute(indices, 1))
 
-    // 自定义 Shader:点为带光晕的软圆盘,大小随距离衰减
+    // 主粒子:小而锐利的蓝光点 —— 核心 ≤30% 半径 + 窄晕快速衰减,叠加混合
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uFocus: { value: -1 },
+        uReveal: { value: 0 },
+      },
       vertexShader: `
         attribute float aSize;
         attribute vec3 aColor;
         attribute float aBright;
+        attribute float aIndex;
+        uniform float uFocus;
+        uniform float uReveal;
         varying vec3 vColor;
         varying float vBright;
+        varying float vFocus;
         void main() {
           vColor = aColor;
-          vBright = aBright;
+          vFocus = uFocus < -0.5 ? -1.0 : (abs(aIndex - uFocus) < 0.5 ? 1.0 : 0.0);
+          float stagger = fract(sin(aIndex * 12.9898) * 43758.5453);
+          float reveal = smoothstep(0.0, 1.0, clamp(uReveal * 1.3 - stagger * 0.3, 0.0, 1.0));
+          float sizeMul = vFocus > 0.5 ? 1.15 : 1.0;               // 焦点星放大 1.15×
+          float dim = vFocus < -0.5 ? 1.0 : (vFocus > 0.5 ? 1.0 : 0.72); // 有焦点时其余微降亮
+          vBright = aBright * dim * reveal;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * (300.0 / -mv.z);
+          gl_PointSize = clamp(aSize * (300.0 / -mv.z) * sizeMul * (0.7 + 0.3 * reveal), 1.0, 56.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: `
         varying vec3 vColor;
         varying float vBright;
+        varying float vFocus;
         void main() {
           vec2 uv = gl_PointCoord - 0.5;
           float d = length(uv);
           if (d > 0.5) discard;
-          float core = smoothstep(0.5, 0.0, d);
-          float glow = smoothstep(0.5, 0.18, d) * 0.6;
-          float a = clamp(core + glow, 0.0, 1.0);
+          float core = smoothstep(0.11, 0.0, d);            // 亮核:约 22% 半径
+          float halo = smoothstep(0.5, 0.09, d) * 0.34;     // 窄晕:快速衰减
+          float a = clamp(core + halo, 0.0, 1.0);
+          if (vFocus > 0.5) a = clamp(a + smoothstep(0.5, 0.42, d) * 0.5, 0.0, 1.0); // 焦点细光环
           gl_FragColor = vec4(vColor * vBright, a);
         }
       `,
@@ -238,8 +303,52 @@ export default function SkyPage() {
     const points = new THREE.Points(geo, mat)
     scene.add(points)
 
-    // 关系边:细线,颜色取 hairline-strong
+    // 静态细星:第二组 Points,一次性生成,低频正弦轻闪
+    const stars = buildStars(graph.R * 5)
+    const starGeo = new THREE.BufferGeometry()
+    starGeo.setAttribute('position', new THREE.BufferAttribute(stars.positions, 3))
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(stars.sizes, 1))
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(stars.phases, 1))
+    const starMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uReveal: { value: 0 },
+        uColor: { value: colStar },
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uReveal;
+        varying float vBright;
+        void main() {
+          vBright = (0.72 + 0.28 * sin(uTime * 0.9 + aPhase)) * uReveal;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp(aSize * (300.0 / -mv.z), 1.0, 8.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vBright;
+        void main() {
+          vec2 uv = gl_PointCoord - 0.5;
+          float d = length(uv);
+          if (d > 0.5) discard;
+          float a = smoothstep(0.5, 0.0, d) * vBright * 0.7;
+          gl_FragColor = vec4(uColor, a);
+        }
+      `,
+    })
+    const starPoints = new THREE.Points(starGeo, starMat)
+    scene.add(starPoints)
+
+    // 关系边:低透明蓝灰细线
     let lineSeg: THREE.LineSegments | null = null
+    let lineMat: THREE.LineBasicMaterial | null = null
     if (graph.edges.length) {
       const lp = new Float32Array(graph.edges.length * 6)
       graph.edges.forEach(([a, b], i) => {
@@ -248,18 +357,37 @@ export default function SkyPage() {
       })
       const lg = new THREE.BufferGeometry()
       lg.setAttribute('position', new THREE.BufferAttribute(lp, 3))
-      const lm = new THREE.LineBasicMaterial({
-        color: new THREE.Color(readVar('--hairline-strong', '#dcd3c4')),
+      lineMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(readVar('--sky-link', '#4a6a9a')),
         transparent: true,
-        opacity: 0.5,
+        opacity: 0,
       })
-      lineSeg = new THREE.LineSegments(lg, lm)
+      lineSeg = new THREE.LineSegments(lg, lineMat)
       scene.add(lineSeg)
     }
 
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
-    raycaster.params.Points.threshold = 0.25
+
+    /** 拾取容差随相机距离自适应:屏上约 PICK_RADIUS_PX 像素 → 世界单位 */
+    function setPickThreshold(): void {
+      const dist = camera.position.distanceTo(controls.target)
+      const worldPerPxNow = (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / (el?.clientHeight || height)
+      raycaster.params.Points.threshold = worldPerPxNow * PICK_RADIUS_PX
+    }
+
+    function pickAt(clientX: number, clientY: number): GraphNode | null {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1
+      setPickThreshold()
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObject(points)
+      if (hits.length > 0 && typeof hits[0].index === 'number') {
+        return graph.nodes[hits[0].index] ?? null
+      }
+      return null
+    }
 
     // 相机弧线飞行 → 淡入详情页
     let flying = false
@@ -288,23 +416,60 @@ export default function SkyPage() {
       raf = requestAnimationFrame(step)
     }
 
+    // 拖拽 / 点击区分:按下后位移 >6px 视为旋转,不触发选星
+    let pressed = false
+    let moved = false
+    let downX = 0
+    let downY = 0
+
+    function onPointerDown(event: PointerEvent): void {
+      pressed = true
+      moved = false
+      downX = event.clientX
+      downY = event.clientY
+    }
+
+    function onPointerMove(event: PointerEvent): void {
+      if (pressed) {
+        if (Math.hypot(event.clientX - downX, event.clientY - downY) > 6) moved = true
+        return
+      }
+      if (flying) return
+      // 悬停焦点:命中则放大并压暗其余,移开还原
+      const node = pickAt(event.clientX, event.clientY)
+      mat.uniforms.uFocus.value = node ? graph.nodes.indexOf(node) : -1
+    }
+
+    function onPointerUp(): void {
+      pressed = false
+    }
+
+    function onPointerLeave(): void {
+      pressed = false
+      mat.uniforms.uFocus.value = -1
+    }
+
     function onPick(event: PointerEvent): void {
       if (flying) return
-      const rect = renderer.domElement.getBoundingClientRect()
-      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-      raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObject(points)
-      if (hits.length > 0 && typeof hits[0].index === 'number') {
-        const node = graph.nodes[hits[0].index]
-        if (node) flyTo(node)
+      if (moved) {
+        moved = false // 这是一次旋转,不是点击
+        return
       }
+      const node = pickAt(event.clientX, event.clientY)
+      if (node) flyTo(node)
     }
-    renderer.domElement.addEventListener('click', onPick)
+
+    const cv = renderer.domElement
+    cv.addEventListener('pointerdown', onPointerDown)
+    cv.addEventListener('pointermove', onPointerMove)
+    cv.addEventListener('pointerup', onPointerUp)
+    cv.addEventListener('pointerleave', onPointerLeave)
+    cv.addEventListener('click', onPick)
 
     // 低帧降级:连续 >40 帧慢于 33ms 则把 pixelRatio 降到 1
     let slowCount = 0
     let lastT = performance.now()
+    const t0 = lastT
     function frame(t: number): void {
       const dt = t - lastT
       lastT = t
@@ -314,6 +479,12 @@ export default function SkyPage() {
         renderer.setPixelRatio(1)
         slowCount = 0
       }
+      // 入场点亮 + 星闪(纯 uniform 更新,不增绘制调用)
+      const reveal = Math.min(1, (t - t0) / REVEAL_MS)
+      mat.uniforms.uReveal.value = reveal
+      starMat.uniforms.uReveal.value = reveal
+      starMat.uniforms.uTime.value = (t - t0) / 1000
+      if (lineMat) lineMat.opacity = 0.3 * reveal
       controls.update()
       renderer.render(scene, camera)
       raf = requestAnimationFrame(frame)
@@ -332,10 +503,16 @@ export default function SkyPage() {
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
-      renderer.domElement.removeEventListener('click', onPick)
+      cv.removeEventListener('pointerdown', onPointerDown)
+      cv.removeEventListener('pointermove', onPointerMove)
+      cv.removeEventListener('pointerup', onPointerUp)
+      cv.removeEventListener('pointerleave', onPointerLeave)
+      cv.removeEventListener('click', onPick)
       controls.dispose()
       geo.dispose()
       mat.dispose()
+      starGeo.dispose()
+      starMat.dispose()
       if (lineSeg) {
         lineSeg.geometry.dispose()
         ;(lineSeg.material as THREE.Material).dispose()

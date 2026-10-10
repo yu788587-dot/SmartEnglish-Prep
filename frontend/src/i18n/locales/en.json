@@ -111,14 +111,14 @@
   },
   "sky": {
     "back": "Notebook",
-    "aria": "Word-relationship sky map: drag to rotate, click a star to open its entry",
+    "aria": "Word-relationship sky map: drag to rotate, scroll or pinch to zoom, click a star to open its entry",
     "empty": "The notebook is empty — save a few words and your personal constellation will appear.",
     "wordsUnit": "words",
     "legend": {
       "new": "New",
       "learning": "Learning",
       "mastered": "Mastered",
-      "hint": "Size = mastery · brightness = reviews · drag to rotate · click to open"
+      "hint": "Size = mastery · brightness = reviews · drag to rotate · scroll/pinch to zoom · click to open"
     }
   },
   "dashboard": {

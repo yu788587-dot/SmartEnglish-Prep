@@ -21,7 +21,10 @@
   flex: 1;
   min-height: 380px;
   position: relative;
-  background: var(--paper-sunken);
+  /* M25:夜空渐变由 CSS 提供(渲染器用 alpha:true 透出),两主题都保持黑底 */
+  background:
+    radial-gradient(130% 100% at 50% 0%, var(--sky-deep) 0%, var(--sky-void) 68%),
+    var(--sky-void);
   border: 1px solid var(--hairline);
   border-radius: 10px;
   overflow: hidden;
@@ -30,13 +33,19 @@
   display: block;
   width: 100% !important;
   height: 100% !important;
+  /* M25:拖拽旋转时不触发页面滚动/文本选择 */
+  touch-action: none;
+  cursor: grab;
+}
+.sky-canvas canvas:active {
+  cursor: grabbing;
 }
 .sky-empty {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  color: var(--ink-tertiary);
+  color: var(--sky-ink);
   font-size: 14px;
   text-align: center;
   padding: 0 24px;
@@ -64,13 +73,13 @@
   vertical-align: middle;
 }
 .sky-dot-new {
-  background: var(--walnut);
+  background: var(--sky-node-new);
 }
 .sky-dot-learning {
-  background: var(--ink);
+  background: var(--sky-node-learning);
 }
 .sky-dot-mastered {
-  background: var(--walnut-deep);
+  background: var(--sky-node-mastered);
 }
 .sky-legend-hint {
   margin-left: auto;
