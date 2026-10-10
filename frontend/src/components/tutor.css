@@ -46,7 +46,6 @@
   z-index: 900;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   padding: 8px 18px;
   border: 1px solid var(--walnut);
   border-radius: 999px;
@@ -55,13 +54,63 @@
   font-size: 13.5px;
   cursor: pointer;
   box-shadow: 0 8px 24px var(--shadow-lift);
+  /* M23:拖拽浮标 —— 拖动时不选中文本、不触发页面滚动 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
   transition:
     background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    padding 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .tutor-fab:hover {
   background: var(--walnut);
   color: var(--on-walnut);
+}
+/* 拖动中:保持展开、不透明,光标提示抓取 */
+.tutor-fab.is-dragging {
+  cursor: grabbing;
+  opacity: 1;
+}
+/* 吸附动画:仅过渡 transform(落位在动画结束后一次性完成,避免跳变) */
+.tutor-fab.is-snapping {
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* 贴边半收拢:圆点态,悬停/聚焦再展开胶囊 */
+.tutor-fab.is-collapsed {
+  padding: 8px;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+.tutor-fab.is-collapsed:hover,
+.tutor-fab.is-collapsed:focus-visible {
+  padding: 8px 18px;
+  border-radius: 999px;
+  opacity: 1;
+}
+.tutor-fab-label {
+  max-width: 140px;
+  margin-left: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-left 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tutor-fab.is-collapsed .tutor-fab-label {
+  max-width: 0;
+  margin-left: 0;
+}
+.tutor-fab.is-collapsed:hover .tutor-fab-label,
+.tutor-fab.is-collapsed:focus-visible .tutor-fab-label {
+  max-width: 140px;
+  margin-left: 8px;
 }
 .tutor-drawer .ant-drawer-body {
   display: flex;

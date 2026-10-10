@@ -1,10 +1,20 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Form, Input, Radio, Select, Slider, Typography, message } from 'antd'
+import { Button, Card, Divider, Form, Input, Radio, Select, Slider, Switch, Typography, message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { db } from '@/db'
 import { useSettings, type AiMode, type ThemeMode } from '@/stores/settings'
 import { aiConfigSchema, type AiConfig, PROVIDER_PRESETS } from '@/schemas/ai-config'
+import { AiNotConfiguredError, loadAiConfig } from '@/api/ai-client'
+import { requestSpeech } from '@/api/tts'
+import { isSpeechSupported, listEnglishVoices, loadVoices, speakFailureKey, speakWord } from '@/utils/speech'
+import {
+  DEFAULT_SPEECH_PREFS,
+  loadSpeechPrefs,
+  saveSpeechPrefs,
+  type SpeechPrefs,
+} from '@/utils/online-tts'
+import { resetFabPosition } from '@/utils/fab-position'
 import {
   CONTEXT_MAX,
   CONTEXT_MIN,
@@ -30,9 +40,56 @@ export default function SettingsPage() {
   const setTheme = useSettings((s) => s.setTheme)
   const [contextTokens, setContextTokens] = useState(6000)
 
+  // M24:语音自检 + 在线发音(默认关)
+  const [englishVoices, setEnglishVoices] = useState<SpeechSynthesisVoice[]>([])
+  const [speechPrefs, setSpeechPrefs] = useState<SpeechPrefs>(DEFAULT_SPEECH_PREFS)
+  const [probe, setProbe] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle')
+  const [onlineProbe, setOnlineProbe] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle')
+
   useEffect(() => {
     void loadTutorPrefs().then((p) => setContextTokens(p.maxContextTokens))
+    void loadVoices().then((v) => setEnglishVoices(listEnglishVoices(v)))
+    void loadSpeechPrefs().then(setSpeechPrefs)
   }, [])
+
+  /** 系统语音试听:在用户手势内调用,结果作为自检证据 */
+  const probeSystemVoice = async () => {
+    setProbe('testing')
+    const r = await speakWord('hello', { lang: 'en-GB', rate: 0.9 })
+    setProbe(r.ok ? 'ok' : 'fail')
+    if (r.ok) message.success(t('settings.speech.probeOk'))
+    else
+      message.warning(
+        t('settings.speech.probeFail', { reason: t(`speech.fail.${speakFailureKey(r.reason)}`) }),
+      )
+  }
+
+  const saveSpeech = async (next: SpeechPrefs) => {
+    setSpeechPrefs(next)
+    await saveSpeechPrefs(next)
+    message.success(t('settings.saved'))
+  }
+
+  /** 在线发音连通性测试(只验端点可用,不外发测试之外的任何内容) */
+  const probeOnlineVoice = async () => {
+    setOnlineProbe('testing')
+    try {
+      const config = await loadAiConfig()
+      await requestSpeech(config, 'hello', {
+        model: speechPrefs.ttsModel,
+        voice: speechPrefs.voice,
+      })
+      setOnlineProbe('ok')
+      message.success(t('settings.speech.onlineTestOk'))
+    } catch (err) {
+      setOnlineProbe('fail')
+      message.warning(
+        err instanceof AiNotConfiguredError
+          ? t('settings.speech.notConfigured')
+          : t('settings.speech.onlineTestFail'),
+      )
+    }
+  }
 
   useEffect(() => {
     void (async () => {
@@ -181,11 +238,99 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <Card title={t('settings.speech.title')} style={{ marginBottom: 16 }}>
+        <Typography.Paragraph type="secondary">{t('settings.speech.hint')}</Typography.Paragraph>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.speech.system')}</span>
+          <Typography.Text type={isSpeechSupported() ? undefined : 'danger'}>
+            {isSpeechSupported() ? t('settings.speech.supported') : t('settings.speech.unsupported')}
+          </Typography.Text>
+          <Button size="small" loading={probe === 'testing'} onClick={() => void probeSystemVoice()}>
+            {t('settings.speech.probe')}
+          </Button>
+          {probe === 'ok' && <Typography.Text type="success">{t('settings.speech.probeOk')}</Typography.Text>}
+          {probe === 'fail' && <Typography.Text type="warning">{t('settings.speech.probeFailShort')}</Typography.Text>}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.speech.voices')}</span>
+          {englishVoices.length > 0 ? (
+            <Typography.Text type="secondary">
+              {t('settings.speech.voicesCount', { n: englishVoices.length })} ·{' '}
+              {englishVoices
+                .slice(0, 3)
+                .map((v) => `${v.name} (${v.lang})`)
+                .join(' · ')}
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="warning">{t('settings.speech.voicesEmpty')}</Typography.Text>
+          )}
+        </div>
+
+        <Divider style={{ margin: '12px 0' }} />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.speech.online')}</span>
+          <Switch
+            checked={speechPrefs.onlineTts}
+            onChange={(v) => void saveSpeech({ ...speechPrefs, onlineTts: v })}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('settings.speech.onlineHint')}
+          </Typography.Text>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.speech.onlineModel')}</span>
+          <Input
+            value={speechPrefs.ttsModel}
+            onChange={(e) => setSpeechPrefs({ ...speechPrefs, ttsModel: e.target.value })}
+            style={{ width: 200 }}
+          />
+          <span style={{ fontSize: 14 }}>{t('settings.speech.onlineVoice')}</span>
+          <Input
+            value={speechPrefs.voice}
+            onChange={(e) => setSpeechPrefs({ ...speechPrefs, voice: e.target.value })}
+            style={{ width: 160 }}
+          />
+          <Button size="small" onClick={() => void saveSpeech(speechPrefs)}>
+            {t('settings.save')}
+          </Button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <Button size="small" loading={onlineProbe === 'testing'} onClick={() => void probeOnlineVoice()}>
+            {t('settings.speech.onlineTest')}
+          </Button>
+          {onlineProbe === 'ok' && (
+            <Typography.Text type="success">{t('settings.speech.onlineTestOk')}</Typography.Text>
+          )}
+          {onlineProbe === 'fail' && (
+            <Typography.Text type="warning">{t('settings.speech.onlineTestFail')}</Typography.Text>
+          )}
+        </div>
+      </Card>
+
       <Card title={t('settings.general')}>
         <Typography.Text type="secondary">
           {t('settings.language')}:切换右上角语言下拉即可 / Switch via the language selector in the
           header.
         </Typography.Text>
+        <div style={{ marginTop: 12 }}>
+          <Button
+            size="small"
+            onClick={() => {
+              resetFabPosition()
+              message.success(t('settings.resetFabDone'))
+            }}
+          >
+            {t('settings.resetFab')}
+          </Button>
+          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 4 }}>
+            {t('settings.resetFabHint')}
+          </Typography.Text>
+        </div>
       </Card>
     </div>
   )

@@ -3,6 +3,20 @@
   margin: 0 auto;
 }
 
+/* M24:发音失败提示 —— 不再静默,按原因引导并提供设置页入口 */
+.dictation-voicewarn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: 52ch;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--wash);
+}
+
 /* ————— 设置面板 ————— */
 .dictation-setup {
   margin-top: 20px;

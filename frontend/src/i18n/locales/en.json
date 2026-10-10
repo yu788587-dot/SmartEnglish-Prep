@@ -616,6 +616,17 @@
     "empty": "No words in this pool yet — add a few in the notebook, or pick another pool.",
     "needAnswer": "Type what you hear first"
   },
+  "speech": {
+    "fail": {
+      "unsupported": "This browser or WebView does not support speech synthesis — enable online TTS in Settings.",
+      "noVoice": "No English voice available — install an English speech pack in your system's text-to-speech settings, or enable online TTS in Settings.",
+      "blocked": "System speech did not respond (possibly blocked by the browser) — tap \"Replay\", or enable online TTS in Settings.",
+      "error": "Speech failed — enable online TTS in Settings, or check your system speech settings.",
+      "onlineFailed": "Online TTS failed — check your AI config, speech model and network in Settings.",
+      "onlineNoConfig": "Online TTS is on but no AI service is configured — set it up in Settings first.",
+      "gotoSettings": "Open Settings"
+    }
+  },
   "settings": {
     "title": "Settings",
     "general": "General",
@@ -646,6 +657,31 @@
       "title": "AI Tutor",
       "hint": "Controls the per-request context budget: smaller budgets save tokens; older turns beyond the budget are compressed into a local summary."
     },
+    "speech": {
+      "title": "Pronunciation & Speech Check",
+      "hint": "Dictation and word pronunciation use the system speech engine by default (offline, nothing leaves this device). If your device lacks an English voice, enable online TTS: word text will be sent to the AI provider configured above.",
+      "system": "System TTS",
+      "supported": "Available",
+      "unsupported": "Unavailable",
+      "voices": "English voices",
+      "voicesCount": "{{n}} found",
+      "voicesEmpty": "No English voice detected — install one in your system settings",
+      "probe": "Test",
+      "probeOk": "Playback OK",
+      "probeFail": "Playback failed: {{reason}}",
+      "probeFailShort": "Playback failed, see the message",
+      "online": "Online TTS",
+      "onlineHint": "Used as a fallback when the system voice fails; audio is cached per word, so repeats are not re-requested.",
+      "onlineModel": "Speech model",
+      "onlineVoice": "Voice",
+      "onlineTest": "Connection test",
+      "onlineTestOk": "Online TTS works",
+      "onlineTestFail": "Online TTS unavailable — check AI config, model name and network",
+      "notConfigured": "No AI service configured yet — set it up in the AI Service card above"
+    },
+    "resetFab": "Reset tutor bubble position",
+    "resetFabHint": "The bubble can be dragged to either screen edge and moves aside when it covers buttons; this restores the default bottom-right spot.",
+    "resetFabDone": "Bubble position reset",
     "presetCustom": "Custom",
     "theme": {
       "title": "Appearance",

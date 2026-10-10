@@ -17,7 +17,7 @@ import type { Note, WordLink, WordRelation } from '@/db/types'
 import { saveWord, updateWord, wordKey } from '@/utils/words'
 import { gradeWord, isMastered } from '@/utils/srs'
 import { ensureLinksFor } from '@/utils/word-links'
-import { cancelSpeech, listEnglishVoices, loadVoices, pickVoice, speakWord } from '@/utils/speech'
+import { cancelSpeech, listEnglishVoices, loadVoices, pickVoice, speakFailureKey, speakWord } from '@/utils/speech'
 import { useSettings } from '@/stores/settings'
 import WordFormModal from './WordFormModal'
 import '../data/data.css'
@@ -389,6 +389,9 @@ export default function WordDetailPage() {
                 lang: 'en-GB',
                 rate: 0.85,
                 voice: pickVoice(voices, 'en-GB'),
+              }).then((r) => {
+                // M24:失败不再静默,按原因提示(与听写页同一套文案)
+                if (!r.ok) message.warning(t(`speech.fail.${speakFailureKey(r.reason)}`))
               })
             }
             aria-label={t('words.pronounce')}

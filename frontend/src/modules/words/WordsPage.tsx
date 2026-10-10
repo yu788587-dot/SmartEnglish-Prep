@@ -15,7 +15,7 @@ import { db } from '@/db'
 import type { Note } from '@/db/types'
 import { deleteWord, updateWord, updatedAtOf } from '@/utils/words'
 import { gradeWord, isMastered, isPendingReview } from '@/utils/srs'
-import { cancelSpeech, listEnglishVoices, loadVoices, pickVoice, speakWord } from '@/utils/speech'
+import { cancelSpeech, listEnglishVoices, loadVoices, pickVoice, speakFailureKey, speakWord } from '@/utils/speech'
 import WordFormModal from './WordFormModal'
 import '../data/data.css'
 import './words.css'
@@ -334,7 +334,12 @@ export default function WordsPage() {
                   size="small"
                   icon={<SoundOutlined />}
                   onClick={() =>
-                    void speakWord(n.word, { lang: 'en-GB', rate: 0.85, voice: pickVoice(voices, 'en-GB') })
+                    void speakWord(n.word, { lang: 'en-GB', rate: 0.85, voice: pickVoice(voices, 'en-GB') }).then(
+                      (r) => {
+                        // M24:失败不再静默,按原因提示(与听写页同一套文案)
+                        if (!r.ok) message.warning(t(`speech.fail.${speakFailureKey(r.reason)}`))
+                      },
+                    )
                   }
                   aria-label={t('words.pronounce')}
                 />

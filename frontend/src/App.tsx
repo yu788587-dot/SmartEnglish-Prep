@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useSettings, type UiLang } from './stores/settings'
 import { SERIF_FONT } from './theme/tokens'
 import TutorDrawer from './components/TutorDrawer'
+import { useDraggableFab } from './components/useDraggableFab'
 import { CustomerServiceOutlined as TutorIcon } from '@ant-design/icons'
 
 const { Sider, Header, Content } = Layout
@@ -92,6 +93,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   const isMobile = !screens.md
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [tutorOpen, setTutorOpen] = useState(false)
+  // M23:浮标可拖拽 + 贴边吸附 + 防遮挡 + 位置持久化(sep.tutor-fab)
+  const fab = useDraggableFab({ onActivate: () => setTutorOpen(true) })
 
   const menuItems = useMemo(
     () =>
@@ -221,12 +224,18 @@ function Shell({ children }: { children: React.ReactNode }) {
       </Layout>
       <button
         type="button"
-        className="tutor-fab"
-        onClick={() => setTutorOpen(true)}
+        ref={fab.ref}
+        className={fab.className ? `tutor-fab ${fab.className}` : 'tutor-fab'}
+        style={fab.style}
+        onPointerDown={fab.onPointerDown}
+        onPointerMove={fab.onPointerMove}
+        onPointerUp={fab.onPointerUp}
+        onPointerCancel={fab.onPointerCancel}
+        onClick={fab.onClick}
         aria-label={t('tutor.title')}
       >
         <TutorIcon />
-        {t('tutor.fab')}
+        <span className="tutor-fab-label">{t('tutor.fab')}</span>
       </button>
       <TutorDrawer open={tutorOpen} onClose={() => setTutorOpen(false)} />
     </Layout>

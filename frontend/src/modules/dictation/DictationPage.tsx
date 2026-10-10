@@ -13,15 +13,26 @@ import {
   isSpeechSupported,
   listEnglishVoices,
   loadVoices,
-  pickVoice,
+  resolveVoice,
+  speakFailureKey,
   speakWord,
+  type SpeakFailureReason,
 } from '@/utils/speech'
+import { loadSpeechPrefs, speakOnline, type SpeechPrefs } from '@/utils/online-tts'
 import '../data/data.css'
 import './dictation.css'
 
 type Scope = 'due' | 'starred' | 'wrong' | 'all'
 type Hint = 'meaning' | 'initial' | 'none'
 type Phase = 'setup' | 'run'
+
+/** M24:发音失败提示 —— 系统原因(未支持/缺语音/被拦截/其他)+ 在线兜底失败两类 */
+type VoiceWarn = SpeakFailureReason | 'onlineFailed' | 'onlineNoConfig'
+
+/** 提示键 → i18n(`speech.fail.*`) */
+function voiceWarnKey(w: VoiceWarn): string {
+  return w === 'onlineFailed' || w === 'onlineNoConfig' ? w : speakFailureKey(w)
+}
 
 const MAX_QUESTIONS = 50
 
@@ -68,6 +79,8 @@ export default function DictationPage() {
   const [durationS, setDurationS] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const startedAtRef = useRef('')
+  const [voiceWarn, setVoiceWarn] = useState<VoiceWarn | null>(null)
+  const speechPrefsRef = useRef<SpeechPrefs | null>(null)
 
   // 语音列表异步就绪(首次 getVoices() 常为空),取到后填充可选语音
   useEffect(() => {
@@ -75,6 +88,13 @@ export default function DictationPage() {
       const english = listEnglishVoices(v)
       voicesRef.current = english
       setVoices(english)
+    })
+  }, [])
+
+  // M24:在线发音开关(默认关;开启后单词文本会外发,设置页已明示)
+  useEffect(() => {
+    void loadSpeechPrefs().then((p) => {
+      speechPrefsRef.current = p
     })
   }, [])
 
@@ -103,12 +123,30 @@ export default function DictationPage() {
 
   /** 用户手动指定的语音优先,否则按当前口音自动挑一个。 */
   function currentVoice(): SpeechSynthesisVoice | null {
-    return voices.find((v) => v.voiceURI === voiceUri) ?? pickVoice(voicesRef.current, lang)
+    const pool = voices.length > 0 ? voices : voicesRef.current
+    return resolveVoice(pool, lang, voiceUri)
   }
 
+  /**
+   * M24 降级链:系统语音 →(失败且已开启)在线发音 → 明确提示、不再静默。
+   * 失败按原因分类提示(缺语音包 / 被浏览器拦截 / 不支持 / 其他),并给设置页入口。
+   */
   async function speak(note: Note): Promise<void> {
-    const ok = await speakWord(note.word, { lang, rate, times, voice: currentVoice() })
-    if (!ok) message.warning(t('dictation.noVoice'))
+    const sys = await speakWord(note.word, { lang, rate, times, voice: currentVoice() })
+    if (sys.ok) {
+      setVoiceWarn(null)
+      return
+    }
+    if (speechPrefsRef.current?.onlineTts) {
+      const online = await speakOnline(note.word)
+      if (online.ok) {
+        setVoiceWarn(null)
+        return
+      }
+      setVoiceWarn(online.reason === 'no-config' ? 'onlineNoConfig' : 'onlineFailed')
+      return
+    }
+    setVoiceWarn(sys.reason)
   }
 
   // 切到下一题自动朗读;第 1 题由「开始听写」按钮同步触发(iOS 要求首次在手势内调用)
@@ -220,6 +258,17 @@ export default function DictationPage() {
         <Typography.Paragraph type="warning" style={{ maxWidth: '52ch' }}>
           {t('dictation.unsupported')}
         </Typography.Paragraph>
+      )}
+
+      {voiceWarn && (
+        <div className="dictation-voicewarn" role="status">
+          <Typography.Text type="warning">
+            {t(`speech.fail.${voiceWarnKey(voiceWarn)}`)}
+          </Typography.Text>
+          <Button size="small" onClick={() => navigate('/settings')}>
+            {t('speech.fail.gotoSettings')}
+          </Button>
+        </div>
       )}
 
       {/* ————— 设置 ————— */}

@@ -616,6 +616,17 @@
     "empty": "该范围内还没有单词——先去单词本加几个,或换个范围。",
     "needAnswer": "先写下你听到的拼写"
   },
+  "speech": {
+    "fail": {
+      "unsupported": "当前浏览器或 WebView 不支持系统语音合成,可在设置页开启在线发音。",
+      "noVoice": "没有可用的英语语音:请在系统的「文字转语音」设置里安装英语语音包,或在设置页开启在线发音。",
+      "blocked": "系统语音没有响应(可能被浏览器拦截):点「再听一次」重试,或在设置页开启在线发音。",
+      "error": "发音失败:可在设置页开启在线发音,或检查系统语音设置。",
+      "onlineFailed": "在线发音失败:请检查设置页的 AI 配置、语音模型与网络。",
+      "onlineNoConfig": "在线发音已开启,但尚未配置 AI 服务:请先在设置页完成配置。",
+      "gotoSettings": "打开设置"
+    }
+  },
   "settings": {
     "title": "设置",
     "general": "通用",
@@ -646,6 +657,31 @@
       "title": "AI 助教",
       "hint": "控制单次对话的上下文预算:更小的预算更省 token,超出的旧对话会自动压缩成本地摘要。"
     },
+    "speech": {
+      "title": "发音与语音自检",
+      "hint": "听写与单词发音默认走系统语音引擎(离线、不外发)。若设备没有英语语音包,可开启在线发音:单词文本会发送到你在上方配置的 AI 服务商。",
+      "system": "系统语音合成",
+      "supported": "可用",
+      "unsupported": "不可用",
+      "voices": "英语语音",
+      "voicesCount": "{{n}} 个",
+      "voicesEmpty": "未检测到英语语音,请在系统设置里安装英语语音包",
+      "probe": "试听",
+      "probeOk": "试听成功",
+      "probeFail": "试听失败:{{reason}}",
+      "probeFailShort": "试听失败,详见提示",
+      "online": "在线发音",
+      "onlineHint": "开启后,系统语音不可用时用来兜底;结果按词缓存,同词不重复请求。",
+      "onlineModel": "语音模型",
+      "onlineVoice": "音色",
+      "onlineTest": "连通性测试",
+      "onlineTestOk": "在线发音可用",
+      "onlineTestFail": "在线发音不可用:请检查 AI 配置、模型名与网络",
+      "notConfigured": "尚未配置 AI 服务:请先在上方「AI 服务配置」完成配置"
+    },
+    "resetFab": "重置 AI 助教浮标位置",
+    "resetFabHint": "浮标可拖动吸附到屏幕两侧,遮挡页面按钮时自动让位;此处恢复默认右下角位置。",
+    "resetFabDone": "浮标位置已重置",
     "presetCustom": "自定义",
     "theme": {
       "title": "外观",
