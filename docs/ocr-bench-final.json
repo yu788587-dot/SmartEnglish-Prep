@@ -1,0 +1,28 @@
+{
+  "capturedAt": "2026-10-11",
+  "mode": "single(产品默认)",
+  "config": {
+    "lang": "eng+chi_sim",
+    "psm": "SINGLE_BLOCK(6)",
+    "dpi": "300",
+    "preserveSpaces": true,
+    "multiRoute": false,
+    "preprocess": "归一(短边≥1000/长边≤1800) + 去阴影 + 噪点门控中值(>2%) + deskew(对比度拉伸+Sauvola 掩膜, 0.5°/1.15×/行峰≥35% 门限) + 3% 留白裁边"
+  },
+  "note": "M27 最终验收（本地 dev server + 自动化 Chromium，合成 12 场景）。平均 CER 11.6% / WER 32.4% / 置信 82.0 / 总耗时 1015ms。对照改前 legacy：CER 26.9% / WER 58.1% / 置信 68.3 / 1316ms。",
+  "statusText": "完成（single）。平均 CER 11.6%，平均 WER 32.4%，平均置信度 82.0，平均总耗时 1015ms。",
+  "results": [
+    {"name":"clean-words","cer":0.062,"wer":0.075,"confidence":94,"lineCount":37,"totalMs":895},
+    {"name":"clean-sentences","cer":0.026,"wer":0.106,"confidence":92,"lineCount":13,"totalMs":1052},
+    {"name":"rot+2.5","cer":0.071,"wer":0.15,"confidence":92,"lineCount":37,"totalMs":833},
+    {"name":"rot-3","cer":0.114,"wer":0.125,"confidence":95,"lineCount":35,"totalMs":723},
+    {"name":"shadow-h","cer":0.024,"wer":0.106,"confidence":82,"lineCount":14,"totalMs":1379},
+    {"name":"shadow-diag+rot","cer":0.192,"wer":0.7,"confidence":66,"lineCount":37,"totalMs":1065},
+    {"name":"lowcontrast","cer":0.133,"wer":0.25,"confidence":79,"lineCount":35,"totalMs":907},
+    {"name":"blur","cer":0.198,"wer":0.225,"confidence":92,"lineCount":33,"totalMs":648},
+    {"name":"noise","cer":0.432,"wer":1.575,"confidence":35,"lineCount":31,"totalMs":1497},
+    {"name":"smalltext","cer":0.037,"wer":0.17,"confidence":85,"lineCount":12,"totalMs":1197},
+    {"name":"dense-num-hyphen","cer":0.039,"wer":0.074,"confidence":88,"lineCount":10,"totalMs":1086},
+    {"name":"mixed-cn-en","cer":0.07,"wer":0.333,"confidence":82,"lineCount":12,"totalMs":895}
+  ]
+}

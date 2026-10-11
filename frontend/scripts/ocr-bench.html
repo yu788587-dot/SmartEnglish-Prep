@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OCR Bench（开发期，不进生产包）</title>
+    <style>
+      body {
+        font: 14px/1.6 -apple-system, "Segoe UI", sans-serif;
+        margin: 24px;
+        color: #222;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      #status {
+        margin: 12px 0;
+        padding: 8px 12px;
+        background: #f4f4f0;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        padding: 4px 8px;
+        text-align: right;
+      }
+      td.name,
+      th.name {
+        text-align: left;
+      }
+      #shots img {
+        max-width: 320px;
+        border: 1px solid #ccc;
+        margin: 6px 8px 6px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>OCR Bench（开发期基准页）</h1>
+    <p>
+      12 个合成场景，输出 CER / WER / 平均置信度 / 分阶段耗时。数据挂到
+      <code>window.__ocrBench</code> 供自动化采集。本页不参与生产构建。
+      默认跑 enhanced(?mode=single 可关闭多路投票对比)。改前 legacy 基线见
+      <code>docs/ocr-bench-legacy.json</code>。
+    </p>
+    <div id="status">初始中…</div>
+    <div id="table"></div>
+    <div id="shots"></div>
+    <script type="module" src="/src/dev/ocr-bench.ts"></script>
+  </body>
+</html>

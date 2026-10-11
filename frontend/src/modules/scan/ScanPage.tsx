@@ -14,7 +14,19 @@ import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
 import type { ScanBatch } from '@/db/types'
 import { DEFAULT_PREPROCESS, type PreprocessOptions, preprocessImageFile } from '@/utils/image-preprocess'
-import { LOW_CONFIDENCE, recognizePage } from '@/utils/ocr'
+import {
+  LOW_CONFIDENCE,
+  recognizePage,
+  type OcrLang,
+  type OcrLine,
+  type OcrWord,
+} from '@/utils/ocr'
+import {
+  applySuggestionToText,
+  cleanOcrText,
+  suggestCorrections,
+  type CorrectionSuggestion,
+} from '@/utils/ocr-postprocess'
 import { buildScanImport, type ScanTarget } from '@/utils/scan-import'
 import { runImport } from '@/utils/import-job'
 import './scan.css'
@@ -25,6 +37,13 @@ interface PageState {
   /** 预处理后的图(送 OCR 与落库) */
   blob: Blob
   previewUrl: string
+  /** 原图预览(未预处理;用于「原图/处理后」对比) */
+  originalUrl: string
+  /** 处理后图的像素尺寸(低置信词高亮定位用) */
+  procW: number
+  procH: number
+  /** 缩略图当前显示原图(对比用) */
+  showOriginal: boolean
   status: 'pending' | 'processing' | 'done' | 'error'
   /** 0–1;OCR 进度 */
   progress: number
@@ -32,8 +51,13 @@ interface PageState {
   /** 整页全文;校对以 editedText 为准 */
   rawText: string
   editedText: string
-  /** 逐行片段置信度;低于 LOW_CONFIDENCE 的水洗提示 */
-  lowSegments: string[]
+  /** 低置信行/词(M27:词级用于图上高亮与纠错建议) */
+  lowLines: OcrLine[]
+  lowWords: OcrWord[]
+  /** 词典命中的替换建议(只建议不自动改) */
+  suggestions: CorrectionSuggestion[]
+  /** 当前在图上高亮的低置信词下标(-1 = 无) */
+  activeWord: number
 }
 
 const TARGET_OPTIONS: { value: ScanTarget }[] = [
@@ -42,11 +66,47 @@ const TARGET_OPTIONS: { value: ScanTarget }[] = [
   { value: 'subtitle' },
 ]
 
+const LANG_OPTIONS: { value: OcrLang; labelKey: string }[] = [
+  { value: 'eng', labelKey: 'scan.langEng' },
+  { value: 'eng+chi_sim', labelKey: 'scan.langMixed' },
+]
+
+/** 清洗后行数可能与原始行数不同(空行压缩/断词合并),按序对齐置信度。 */
+function alignedLineConfidences(lines: readonly OcrLine[], count: number): number[] {
+  if (lines.length === 0) return new Array<number>(count).fill(0)
+  if (lines.length === count) return lines.map((l) => l.confidence)
+  const out: number[] = []
+  for (let i = 0; i < count; i++) {
+    out.push(lines[Math.min(i, lines.length - 1)]?.confidence ?? 0)
+  }
+  return out
+}
+
+/** 纠错建议的「已知词」词典:用户单词本 + 本页高置信词(只做校验,不外发)。 */
+async function buildDictionary(pageWords: readonly OcrWord[]): Promise<Set<string>> {
+  const dict = new Set<string>()
+  const notes = await db.notes.toArray()
+  for (const n of notes) {
+    const key = n.word.replace(/[^A-Za-z]/g, '').toLowerCase()
+    if (key) dict.add(key)
+  }
+  for (const w of pageWords) {
+    if (w.confidence >= 85) {
+      const key = w.text.replace(/[^A-Za-z]/g, '').toLowerCase()
+      if (key.length >= 3) dict.add(key)
+    }
+  }
+  return dict
+}
+
 export default function ScanPage() {
   const { t } = useTranslation()
   const [title, setTitle] = useState('')
   const [pages, setPages] = useState<PageState[]>([])
   const [preprocess, setPreprocess] = useState<PreprocessOptions>(DEFAULT_PREPROCESS)
+  // M27 实测:混排(eng+chi_sim)在本项目材料上英文精度更高(见 docs/ocr-bench.md),
+  // 纯英文材料可在采集区切到「英语」以获得更快速度。
+  const [lang, setLang] = useState<OcrLang>('eng+chi_sim')
   const [target, setTarget] = useState<ScanTarget>('words')
   const [importing, setImporting] = useState(false)
   const [savedBatchId, setSavedBatchId] = useState<string | null>(null)
@@ -61,7 +121,10 @@ export default function ScanPage() {
   // 回收预览 URL
   useEffect(() => {
     return () => {
-      for (const p of pages) URL.revokeObjectURL(p.previewUrl)
+      for (const p of pages) {
+        URL.revokeObjectURL(p.previewUrl)
+        URL.revokeObjectURL(p.originalUrl)
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -70,36 +133,56 @@ export default function ScanPage() {
     setPages((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
   }
 
-  /** 加入图片:立即预处理(去阴影/纠偏/裁边),缩略图预览。 */
+  /** 加入图片:立即预处理(去阴影/去噪/纠偏/裁边,短边归一),缩略图预览。 */
   async function addFiles(files: FileList | null) {
     if (!files || files.length === 0) return
     const incoming = [...files]
     for (const file of incoming) {
       const tempId = newId()
+      const originalUrl = URL.createObjectURL(file)
       setPages((prev) => [
         ...prev,
         {
           id: tempId,
           name: file.name,
           blob: file, // 占位;预处理完成后替换
-          previewUrl: URL.createObjectURL(file),
+          previewUrl: originalUrl,
+          originalUrl,
+          procW: 0,
+          procH: 0,
+          showOriginal: false,
           status: 'processing',
           progress: 0,
           confidence: null,
           rawText: '',
           editedText: '',
-          lowSegments: [],
+          lowLines: [],
+          lowWords: [],
+          suggestions: [],
+          activeWord: -1,
         },
       ])
       try {
         const blob = await preprocessImageFile(file, preprocess)
+        let procW = 0
+        let procH = 0
+        try {
+          const bmp = await createImageBitmap(blob)
+          procW = bmp.width
+          procH = bmp.height
+          bmp.close()
+        } catch {
+          // 取尺寸失败只影响图上高亮定位,不影响识别
+        }
         setPages((prev) =>
           prev.map((p) => {
             if (p.id !== tempId) return p
-            URL.revokeObjectURL(p.previewUrl)
+            if (p.previewUrl !== originalUrl) URL.revokeObjectURL(p.previewUrl)
             return {
               ...p,
               blob,
+              procW,
+              procH,
               status: 'pending',
               // 预处理完成,换用处理后的预览
               previewUrl: URL.createObjectURL(blob),
@@ -112,21 +195,34 @@ export default function ScanPage() {
     }
   }
 
-  /** 单页 OCR;顺序执行避免 worker 竞争。 */
+  /** 单页 OCR;顺序执行避免 worker 竞争。M27:自动多路 + 词级低置信 + 纠错建议。 */
   async function runOcr(pageId: string) {
     const page = pages.find((p) => p.id === pageId)
     if (!page) return
-    patchPage(pageId, { status: 'processing', progress: 0 })
+    patchPage(pageId, { status: 'processing', progress: 0, activeWord: -1 })
     try {
-      const result = await recognizePage(page.blob, (progress) => patchPage(pageId, { progress }))
-      const low = result.segments.filter((s) => s.confidence < LOW_CONFIDENCE).map((s) => s.text)
+      const result = await recognizePage(page.blob, {
+        lang,
+        onProgress: (progress) => patchPage(pageId, { progress }),
+      })
+      const cleaned = cleanOcrText(result.text, { lang: lang === 'eng' ? 'eng' : 'mixed' })
+      const cleanedLines = cleaned.split('\n')
+      const confidences = alignedLineConfidences(result.lines, cleanedLines.length)
+      const dictionary = await buildDictionary(result.words)
+      const suggestions = suggestCorrections(
+        cleanedLines.map((text, i) => ({ text, confidence: confidences[i] ?? 0 })),
+        dictionary,
+      )
       patchPage(pageId, {
         status: 'done',
         progress: 1,
         confidence: result.confidence,
         rawText: result.text,
-        editedText: result.text,
-        lowSegments: low,
+        editedText: cleaned,
+        lowLines: result.lines.filter((l) => l.confidence < LOW_CONFIDENCE),
+        lowWords: result.words.filter((w) => w.confidence < LOW_CONFIDENCE).slice(0, 40),
+        suggestions,
+        activeWord: -1,
       })
     } catch {
       patchPage(pageId, { status: 'error' })
@@ -143,9 +239,33 @@ export default function ScanPage() {
   function removePage(pageId: string) {
     setPages((prev) => {
       const target = prev.find((p) => p.id === pageId)
-      if (target) URL.revokeObjectURL(target.previewUrl)
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl)
+        URL.revokeObjectURL(target.originalUrl)
+      }
       return prev.filter((p) => p.id !== pageId)
     })
+  }
+
+  /** 应用一条纠错建议(替换文本并移除该条建议)。 */
+  function applyOne(pageId: string, s: CorrectionSuggestion) {
+    const page = pages.find((p) => p.id === pageId)
+    if (!page) return
+    patchPage(pageId, {
+      editedText: applySuggestionToText(page.editedText, s),
+      suggestions: page.suggestions.filter(
+        (x) => !(x.lineIndex === s.lineIndex && x.original === s.original),
+      ),
+    })
+  }
+
+  function applyAll(pageId: string) {
+    const page = pages.find((p) => p.id === pageId)
+    if (!page) return
+    let text = page.editedText
+    for (const s of page.suggestions) text = applySuggestionToText(text, s)
+    patchPage(pageId, { editedText: text, suggestions: [] })
+    message.success(t('scan.applyAllDone', { n: page.suggestions.length }))
   }
 
   /** 把当前会话页集合固化为 ScanBatch 行(importedAs=null,导入后再更新)。 */
@@ -155,21 +275,22 @@ export default function ScanPage() {
       message.warning(t('scan.needOcr'))
       return null
     }
+    const pageRows = ready.map((p) => ({
+      id: p.id,
+      imageBlob: p.blob,
+      rawText: p.rawText,
+      editedText: p.editedText,
+      confidence: Math.round(p.confidence ?? 0),
+      engine: 'tesseract.js',
+      createdAt: new Date().toISOString(),
+    }))
     if (savedBatchId) {
       const existing = await db.scanBatches.get(savedBatchId)
       if (existing) {
         const updated: ScanBatch = {
           ...existing,
           title: title.trim() || existing.title,
-          pages: ready.map((p) => ({
-            id: p.id,
-            imageBlob: p.blob,
-            rawText: p.rawText,
-            editedText: p.editedText,
-            confidence: Math.round(p.confidence ?? 0),
-            engine: 'tesseract.js',
-            createdAt: new Date().toISOString(),
-          })),
+          pages: pageRows,
         }
         await db.scanBatches.put(updated)
         return updated
@@ -179,15 +300,7 @@ export default function ScanPage() {
       id: newId(),
       userId: LOCAL_USER_ID,
       title: title.trim() || t('scan.defaultTitle'),
-      pages: ready.map((p) => ({
-        id: p.id,
-        imageBlob: p.blob,
-        rawText: p.rawText,
-        editedText: p.editedText,
-        confidence: Math.round(p.confidence ?? 0),
-        engine: 'tesseract.js',
-        createdAt: new Date().toISOString(),
-      })),
+      pages: pageRows,
       createdAt: new Date().toISOString(),
       importedAs: null,
     }
@@ -222,7 +335,10 @@ export default function ScanPage() {
       )
       // 从会话流导入后清空画布
       if (!batch) {
-        for (const p of pages) URL.revokeObjectURL(p.previewUrl)
+        for (const p of pages) {
+          URL.revokeObjectURL(p.previewUrl)
+          URL.revokeObjectURL(p.originalUrl)
+        }
         setPages([])
         setSavedBatchId(null)
       }
@@ -278,6 +394,16 @@ export default function ScanPage() {
           }}
         />
         <div className="scan-preprocess-toggles">
+          <span className="scan-toggle-label">{t('scan.langLabel')}</span>
+          <Select<OcrLang>
+            size="small"
+            value={lang}
+            onChange={setLang}
+            style={{ width: 132 }}
+            options={LANG_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+          />
+        </div>
+        <div className="scan-preprocess-toggles">
           <span className="scan-toggle-label">{t('scan.preprocess')}</span>
           {(
             [
@@ -303,7 +429,47 @@ export default function ScanPage() {
           {pages.map((p) => (
             <div key={p.id} className={`scan-page-card is-${p.status}`}>
               <div className="scan-page-thumb">
-                <img src={p.previewUrl} alt={p.name} />
+                <div className="scan-thumb-frame">
+                  <img src={p.showOriginal ? p.originalUrl : p.previewUrl} alt={p.name} />
+                  {!p.showOriginal &&
+                    p.procW > 0 &&
+                    p.lowWords.map((w, i) => (
+                      <span
+                        key={i}
+                        role="button"
+                        tabIndex={-1}
+                        className={`scan-word-box${p.activeWord === i ? ' is-active' : ''}`}
+                        style={{
+                          left: `${(w.bbox.x0 / p.procW) * 100}%`,
+                          top: `${(w.bbox.y0 / p.procH) * 100}%`,
+                          width: `${((w.bbox.x1 - w.bbox.x0) / p.procW) * 100}%`,
+                          height: `${((w.bbox.y1 - w.bbox.y0) / p.procH) * 100}%`,
+                        }}
+                        onClick={() =>
+                          patchPage(p.id, { activeWord: p.activeWord === i ? -1 : i })
+                        }
+                        title={`${w.text} · ${Math.round(w.confidence)}%`}
+                      />
+                    ))}
+                </div>
+                {p.status === 'done' && (
+                  <div className="scan-thumb-toggle">
+                    <Button
+                      size="small"
+                      type={p.showOriginal ? 'primary' : 'default'}
+                      onClick={() => patchPage(p.id, { showOriginal: true })}
+                    >
+                      {t('scan.viewOriginal')}
+                    </Button>
+                    <Button
+                      size="small"
+                      type={!p.showOriginal ? 'primary' : 'default'}
+                      onClick={() => patchPage(p.id, { showOriginal: false })}
+                    >
+                      {t('scan.viewProcessed')}
+                    </Button>
+                  </div>
+                )}
               </div>
               <div className="scan-page-main">
                 <div className="scan-page-head">
@@ -327,17 +493,59 @@ export default function ScanPage() {
                 {p.status === 'error' && (
                   <Typography.Text type="danger">{t('scan.pageError')}</Typography.Text>
                 )}
-                {p.lowSegments.length > 0 && (
+                {p.status === 'done' && (p.lowLines.length > 0 || p.suggestions.length > 0) && (
                   <div className="scan-low-segments">
                     <WarningOutlined style={{ color: 'var(--walnut-deep)' }} />
-                    <span>{t('scan.lowConfidenceHint')}</span>
-                    <div className="scan-low-chips">
-                      {p.lowSegments.slice(0, 6).map((seg, i) => (
-                        <span key={i} className="scan-low-chip">
-                          {seg}
-                        </span>
-                      ))}
-                    </div>
+                    {p.lowLines.length > 0 && (
+                      <>
+                        <span>{t('scan.lowConfidenceHint')}</span>
+                        <div className="scan-low-chips">
+                          {p.lowLines.slice(0, 6).map((seg, i) => (
+                            <span key={i} className="scan-low-chip">
+                              {seg.text}
+                            </span>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {p.lowWords.length > 0 && (
+                      <div className="scan-word-chips">
+                        <span className="scan-word-label">{t('scan.lowWordsTitle')}</span>
+                        {p.lowWords.map((w, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            className={`scan-word-chip${p.activeWord === i ? ' is-active' : ''}`}
+                            onClick={() =>
+                              patchPage(p.id, { activeWord: p.activeWord === i ? -1 : i })
+                            }
+                            title={`${Math.round(w.confidence)}%`}
+                          >
+                            {w.text}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {p.suggestions.length > 0 && (
+                      <div className="scan-suggestions">
+                        <span className="scan-word-label">{t('scan.suggestionHint')}</span>
+                        {p.suggestions.slice(0, 8).map((s, i) => (
+                          <span key={i} className="scan-suggestion-item">
+                            <code>{s.original}</code>
+                            <span className="scan-suggestion-arrow">→</span>
+                            <code>{s.suggestion}</code>
+                            <Button size="small" type="link" onClick={() => applyOne(p.id, s)}>
+                              {t('scan.applySuggestion')}
+                            </Button>
+                          </span>
+                        ))}
+                        {p.suggestions.length > 1 && (
+                          <Button size="small" onClick={() => applyAll(p.id)}>
+                            {t('scan.applyAll')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
                 {p.status === 'done' && (

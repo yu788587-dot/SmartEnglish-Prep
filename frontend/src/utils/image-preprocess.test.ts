@@ -9,6 +9,12 @@ import {
   contentBBox,
   estimateSkew,
   rowInkProfile,
+  median3,
+  sharpen3,
+  estimateNoiseLevel,
+  contrastStretch,
+  sauvolaBinarize,
+  normalizeScale,
   type BinImage,
 } from './image-preprocess'
 
@@ -165,5 +171,132 @@ describe('estimateSkew', () => {
     })
     const est = estimateSkew(bin, 8, 0.5)
     expect(Math.abs(est - 3)).toBeLessThanOrEqual(1.0)
+  })
+
+  it('反向倾斜(-3°)同样可估计(M27 回归)', () => {
+    const w = 120
+    const h = 80
+    const tan = Math.tan((-3 * Math.PI) / 180)
+    const bin = makeBin(w, h, (x, y) => {
+      for (const band of [20, 40, 60]) {
+        const cy = band + x * tan
+        if (Math.abs(y - cy) < 1.5) return 1
+      }
+      return 0
+    })
+    const est = estimateSkew(bin, 8, 0.5)
+    expect(Math.abs(est + 3)).toBeLessThanOrEqual(1.0)
+  })
+
+  it('均匀墨面(无行结构)不再误报倾角(M27 置信门限)', () => {
+    const bin = makeBin(100, 60, () => 1)
+    expect(estimateSkew(bin, 8, 0.25)).toBe(0)
+  })
+})
+
+/* ————— M27:预处理强化 ————— */
+
+describe('median3(M27)', () => {
+  it('去除孤立噪点', () => {
+    const gray = new Uint8ClampedArray(25).fill(200)
+    gray[12] = 0
+    const out = median3(gray, 5, 5)
+    expect(out[12]).toBe(200)
+  })
+
+  it('保留阶跃边缘', () => {
+    const out = median3(new Uint8ClampedArray([0, 0, 0, 255, 255, 255]), 6, 1)
+    expect(Array.from(out)).toEqual([0, 0, 0, 255, 255, 255])
+  })
+})
+
+describe('sharpen3(M27)', () => {
+  it('平坦区域不变', () => {
+    const out = sharpen3(new Uint8ClampedArray(25).fill(128), 5, 5)
+    expect(out[12]).toBe(128)
+  })
+
+  it('拉大边缘两侧差值', () => {
+    const out = sharpen3(new Uint8ClampedArray([100, 100, 100, 150, 150, 150]), 6, 1, 0.5)
+    expect(out[2]).toBeLessThan(100)
+    expect(out[3]).toBeGreaterThan(150)
+  })
+})
+
+describe('estimateNoiseLevel(M27)', () => {
+  it('干净图(含整块墨迹)接近 0', () => {
+    const w = 30
+    const h = 30
+    const gray = new Uint8ClampedArray(w * h).fill(180)
+    for (let y = 6; y < 24; y++) for (let x = 6; x < 24; x++) gray[y * w + x] = 40
+    expect(estimateNoiseLevel(gray, w, h)).toBeLessThan(0.01)
+  })
+
+  it('椒盐噪点图超过阈值', () => {
+    const w = 30
+    const h = 30
+    const gray = new Uint8ClampedArray(w * h).fill(200)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if ((x * 7 + y * 13) % 23 === 0) gray[y * w + x] = 20
+      }
+    }
+    expect(estimateNoiseLevel(gray, w, h)).toBeGreaterThan(0.006)
+  })
+})
+
+describe('contrastStretch(M27)', () => {
+  it('低对比范围拉满到 0–255', () => {
+    const gray = new Uint8ClampedArray(1000)
+    for (let i = 0; i < 1000; i++) gray[i] = 100 + (i % 40)
+    const out = contrastStretch(gray, 0.02, 0.98)
+    let min = 255
+    let max = 0
+    for (const v of out) {
+      if (v < min) min = v
+      if (v > max) max = v
+    }
+    expect(min).toBeLessThanOrEqual(5)
+    expect(max).toBeGreaterThanOrEqual(250)
+  })
+})
+
+describe('sauvolaBinarize(M27)', () => {
+  it('渐变背景上的深色块都被判为墨迹(全局 Otsu 做不到)', () => {
+    const w = 90
+    const h = 30
+    const gray = new Uint8ClampedArray(w * h)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        gray[y * w + x] = Math.round(130 + (110 * x) / (w - 1))
+      }
+    }
+    for (let y = 8; y < 14; y++) {
+      for (let x = 6; x < 16; x++) gray[y * w + x] = 60
+      for (let x = 70; x < 80; x++) gray[y * w + x] = 120
+    }
+    const bin = sauvolaBinarize(gray, w, h, { window: 15, k: 0.34 })
+    expect(bin.data[10 * w + 10]).toBe(1)
+    expect(bin.data[10 * w + 75]).toBe(1)
+    expect(bin.data[2 * w + 45]).toBe(0)
+  })
+})
+
+describe('normalizeScale(M27)', () => {
+  it('小图放大到短边 ≥1000', () => {
+    expect(normalizeScale(600, 1200)).toBeCloseTo(1.667, 2)
+  })
+
+  it('超大图收缩到长边 1800', () => {
+    expect(normalizeScale(3000, 4000)).toBeCloseTo(0.45, 3)
+  })
+
+  it('合规尺寸不变', () => {
+    expect(normalizeScale(1240, 1754)).toBe(1)
+  })
+
+  it('放大时不超过长边硬上限', () => {
+    const s = normalizeScale(400, 900)
+    expect(Math.max(400, 900) * s).toBeLessThanOrEqual(2200)
   })
 })
