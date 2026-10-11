@@ -50,6 +50,8 @@ import {
   LINE_HEIGHT_MIN,
   LINE_HEIGHT_MAX,
 } from '@/utils/listening-prefs'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath } from '@/utils/exam-domain'
 import { estimateWordTimings, activeWordCount } from '@/utils/subtitle-timing'
 import './listening.css'
 
@@ -65,6 +67,7 @@ export default function ListeningWorkPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id = '' } = useParams()
+  const domain = useCurrentDomain()
 
   const material = useLiveQuery(() => db.listeningMaterials.get(id), [id])
 
@@ -654,7 +657,7 @@ export default function ListeningWorkPage() {
   return (
     <div className="listen-work">
       <header className="listen-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/listening')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'listening'))}>
           {t('listening.work.back')}
         </Button>
         <h1 className="listen-title">{material.title}</h1>

@@ -13,42 +13,53 @@ import { useTranslation } from 'react-i18next'
 import { db } from '@/db'
 import type { AnswerSheet, ExamType } from '@/db/types'
 import { setDefaultAnswerSheet } from '@/utils/answer-sheet'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainExamTypes, domainPath, examTypeInDomain } from '@/utils/exam-domain'
 import './papers.css'
-
-const EXAM_TYPES: ExamType[] = ['ielts_t2', 'ielts_t1', 'cet6', 'cet4']
 
 /**
  * M28 答案库列表:按考试类型 / 关联试卷筛选;支持绑定、解绑、设默认、删除。
+ * M30:先按当前考试域分域,域内可再选具体 examType(雅思域含 t2/t1)。
  * 取答案的本地函数层在 utils/answer-sheet.ts(M29 判分复用同一套规则)。
  */
 export default function AnswerListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const domain = useCurrentDomain()
 
   const sheets = useLiveQuery(
     async () =>
-      (await db.answerSheets.toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [],
+      (await db.answerSheets.toArray())
+        .filter((s) => examTypeInDomain(s.examType, domain))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [domain],
   )
   const papers = useLiveQuery(
     async () =>
-      (await db.examPapers.toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [],
+      (await db.examPapers.toArray())
+        .filter((p) => examTypeInDomain(p.examType, domain))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [domain],
   )
 
   const [examFilter, setExamFilter] = useState<ExamType | 'all'>('all')
   /** 'all' 全部 | 'none' 未绑定 | paperId 具体试卷 */
   const [paperFilter, setPaperFilter] = useState<string>('all')
 
+  // 切域后旧筛选值可能落在域外(如从雅思切到六级)→ 视作「全部」,避免空列表困惑
+  const examOptions = domainExamTypes(domain)
+  const effectiveExamFilter: ExamType | 'all' =
+    examFilter !== 'all' && !examOptions.includes(examFilter) ? 'all' : examFilter
+
   const rows = useMemo(
     () =>
       (sheets ?? []).filter((s) => {
-        if (examFilter !== 'all' && s.examType !== examFilter) return false
+        if (effectiveExamFilter !== 'all' && s.examType !== effectiveExamFilter) return false
         if (paperFilter === 'all') return true
         if (paperFilter === 'none') return !s.paperId
         return s.paperId === paperFilter
       }),
-    [sheets, examFilter, paperFilter],
+    [sheets, effectiveExamFilter, paperFilter],
   )
 
   /** 绑定/解绑:绑定到试卷时同步试卷的考试类型;解绑时移除关联键。 */
@@ -80,7 +91,7 @@ export default function AnswerListPage() {
       </Typography.Paragraph>
 
       <div className="answers-actions">
-        <Button type="primary" icon={<ImportOutlined />} onClick={() => navigate('/answers/import')}>
+        <Button type="primary" icon={<ImportOutlined />} onClick={() => navigate(domainPath(domain, 'answers/import'))}>
           {t('answers.list.import')}
         </Button>
         <Button icon={<ScanOutlined />} onClick={() => navigate('/scan')}>
@@ -89,12 +100,12 @@ export default function AnswerListPage() {
         <span className="answers-filter-label">{t('answers.list.filterExam')}</span>
         <Select<ExamType | 'all'>
           size="small"
-          value={examFilter}
+          value={effectiveExamFilter}
           onChange={setExamFilter}
           style={{ width: 132 }}
           options={[
             { value: 'all', label: t('answers.list.all') },
-            ...EXAM_TYPES.map((v) => ({ value: v, label: t(`papers.exam.${v}`, { defaultValue: v }) })),
+            ...examOptions.map((v) => ({ value: v, label: t(`papers.exam.${v}`, { defaultValue: v }) })),
           ]}
         />
         <span className="answers-filter-label">{t('answers.list.filterPaper')}</span>
@@ -121,7 +132,7 @@ export default function AnswerListPage() {
         <div className="answers-list">
           {rows.map((s) => (
             <div key={s.id} className="answers-row">
-              <button type="button" className="answers-main" onClick={() => navigate(`/answers/${s.id}`)}>
+              <button type="button" className="answers-main" onClick={() => navigate(domainPath(domain, `answers/${s.id}`))}>
                 <span className="answers-title">
                   {s.title}
                   {s.isDefault && <StarFilled className="answers-default-mark" aria-label="default" />}

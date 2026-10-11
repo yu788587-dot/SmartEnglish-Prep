@@ -14,6 +14,7 @@ import type {
   AnswerItem,
   AnswerSheet,
   ExamPaper,
+  ExamType,
   ImportJob,
   ListeningCue,
   ListeningMaterial,
@@ -23,6 +24,7 @@ import type {
   ScanBatch,
 } from '@/db/types'
 import { parseAnswersFromPages, toAnswerItems } from '@/utils/answer-sheet'
+import { LEGACY_DEFAULT_EXAM_TYPE } from '@/utils/exam-domain'
 import { wordKey } from '@/utils/words'
 import type { ImportWrite } from '@/utils/import-job'
 
@@ -116,7 +118,11 @@ export function buildWordsWrites(
 }
 
 /** 目标 = 试卷:整批建一张 ExamPaper,每页一个 passage 块 + 原图。 */
-export function buildPaperWrites(batch: ScanBatch, now: string): { writes: ImportWrite[]; paperId: string } {
+export function buildPaperWrites(
+  batch: ScanBatch,
+  now: string,
+  examType: ExamType = LEGACY_DEFAULT_EXAM_TYPE,
+): { writes: ImportWrite[]; paperId: string } {
   const paperId = newId()
   const pages: PaperPage[] = batch.pages.map((p, index) => ({
     index,
@@ -132,7 +138,7 @@ export function buildPaperWrites(batch: ScanBatch, now: string): { writes: Impor
     id: paperId,
     userId: LOCAL_USER_ID,
     title: batch.title,
-    examType: 'ielts_t2',
+    examType,
     source: 'scan',
     createdAt: now,
     pages,
@@ -142,7 +148,11 @@ export function buildPaperWrites(batch: ScanBatch, now: string): { writes: Impor
 }
 
 /** 目标 = 听力字幕:校对后文本按行建 cues(无音频,起点留待钉入)。 */
-export function buildSubtitleWrites(batch: ScanBatch, now: string): { writes: ImportWrite[]; materialId: string } {
+export function buildSubtitleWrites(
+  batch: ScanBatch,
+  now: string,
+  examType: ExamType = LEGACY_DEFAULT_EXAM_TYPE,
+): { writes: ImportWrite[]; materialId: string } {
   const materialId = newId()
   const cues: ListeningCue[] = batch.pages
     .flatMap((p) => p.editedText.replace(/\r/g, '').split('\n'))
@@ -157,6 +167,7 @@ export function buildSubtitleWrites(batch: ScanBatch, now: string): { writes: Im
     audioBlob: new Blob(),
     durationS: null,
     cues,
+    examType,
     createdAt: now,
   }
   return { writes: [{ table: 'listeningMaterials', id: materialId, after: material }], materialId }
@@ -165,11 +176,12 @@ export function buildSubtitleWrites(batch: ScanBatch, now: string): { writes: Im
 /**
  * 目标 = 答案库(M28):整批建一份 AnswerSheet,页复用扫描图(1:1 原件),
  * 答案条目由校对文本解析(M29 判分取答案的数据前置)。
- * examType 默认 ielts_t2(与试卷构建同口径),可在答案详情页改。
+ * examType 由调用方按当前考试域传入(默认域 ielts_t2),可在答案详情页改。
  */
 export function buildAnswerWrites(
   batch: ScanBatch,
   now: string,
+  examType: ExamType = LEGACY_DEFAULT_EXAM_TYPE,
   makeId: () => string = newId,
 ): { writes: ImportWrite[]; sheetId: string; items: AnswerItem[] } {
   const sheetId = newId()
@@ -188,7 +200,7 @@ export function buildAnswerWrites(
     id: sheetId,
     userId: LOCAL_USER_ID,
     title: batch.title,
-    examType: 'ielts_t2',
+    examType,
     source: 'scan',
     createdAt: now,
     pages,
@@ -208,12 +220,15 @@ export interface ScanImportBuild {
  *
  * @param existingWords 单词本现有词条(words 目标用,跳过同名行);
  *                      调用前 db.notes.toArray() 取轻量字段即可。
+ * @param examType 目标内容归属的考试域类型(试卷/字幕/答案库用;
+ *                 调用方按当前考试域传 defaultExamTypeOfDomain(domain))。
  */
 export function buildScanImport(
   batch: ScanBatch,
   target: ScanTarget,
   now: string,
   existingWords: readonly Pick<Note, 'word'>[] = [],
+  examType: ExamType = LEGACY_DEFAULT_EXAM_TYPE,
 ): ScanImportBuild {
   const targetLabel: Record<ScanTarget, string> = {
     words: '单词本',
@@ -225,11 +240,11 @@ export function buildScanImport(
   if (target === 'words') {
     writes.push(...buildWordsWrites(batch.pages.map((p) => p.editedText), existingWords, now).writes)
   } else if (target === 'paper') {
-    writes.push(...buildPaperWrites(batch, now).writes)
+    writes.push(...buildPaperWrites(batch, now, examType).writes)
   } else if (target === 'answer') {
-    writes.push(...buildAnswerWrites(batch, now).writes)
+    writes.push(...buildAnswerWrites(batch, now, examType).writes)
   } else {
-    writes.push(...buildSubtitleWrites(batch, now).writes)
+    writes.push(...buildSubtitleWrites(batch, now, examType).writes)
   }
   // 批次状态更新:撤销时 before 快照会把 importedAs 还原为旧值
   writes.push({

@@ -26,6 +26,7 @@ import {
 } from '@/utils/tutor-router'
 import { loadTutorPrefs } from '@/utils/tutor-prefs'
 import { db, LOCAL_USER_ID } from '@/db'
+import { isExamDomain } from '@/utils/exam-domain'
 import i18n from '@/i18n'
 import './tutor.css'
 
@@ -43,7 +44,9 @@ interface Props {
 export default function TutorDrawer({ open, onClose }: Props) {
   const { t } = useTranslation()
   const location = useLocation()
-  const sceneKey = location.pathname.split('/')[1] || 'dashboard'
+  // M30:域内路径取第二段(/ielts/reading → reading);共享页取第一段
+  const segs = location.pathname.split('/').filter(Boolean)
+  const sceneKey = (isExamDomain(segs[0]) ? segs[1] : segs[0]) || 'dashboard'
 
   const [roleId, setRoleId] = useState('default')
   const [input, setInput] = useState('')

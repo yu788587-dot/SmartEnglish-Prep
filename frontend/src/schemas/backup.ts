@@ -2,14 +2,15 @@ import { z } from 'zod'
 
 /** 备份文件与各表记录的 Zod Schema(执行计划 6.2)。导入必须"先校验、后写入"。 */
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /**
  * 可导入的备份版本。
  * v2 起 notes 带音标/释义/SRS/墓碑;v3 起新增 wordLinks(单词关系);v4 起新增
- * answerSheets(答案库的结构性答案;页图片 Blob 不进备份)。旧版归档仍须可读。
+ * answerSheets(答案库的结构性答案;页图片 Blob 不进备份);v5 起 passages /
+ * translationExercises 带可选 examType(考试域分域,M30)。旧版归档仍须可读。
  */
-export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, 3, SCHEMA_VERSION] as const
+export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, 3, 4, SCHEMA_VERSION] as const
 export const APP_ID = 'SmartEnglish-Prep'
 
 const iso = z.string().min(1)
@@ -23,6 +24,8 @@ export const passageSchema = z.object({
   contentMd: z.string(),
   source: z.string().nullish(),
   createdAt: iso,
+  /** v5 新增(可选):考试域类型;v1–v4 备份缺省,导入时归默认域 */
+  examType: z.string().nullish(),
 })
 
 export const questionSchema = z.object({
@@ -96,6 +99,8 @@ export const translationExerciseSchema = z.object({
   userTranslation: z.string(),
   aiFeedback: z.unknown().nullish(),
   createdAt: iso,
+  /** v5 新增(可选):考试域类型;v1–v4 备份缺省,读取侧按默认域回落 */
+  examType: z.string().nullish(),
 })
 
 export const noteSchema = z.object({
@@ -227,6 +232,7 @@ export const backupFileSchema = z.object({
     z.literal(1),
     z.literal(2),
     z.literal(3),
+    z.literal(4),
     z.literal(SCHEMA_VERSION),
   ]),
   exportedAt: iso,

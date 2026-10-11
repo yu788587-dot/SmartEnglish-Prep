@@ -16,6 +16,11 @@
     "data": "Data",
     "settings": "Settings"
   },
+  "domain": {
+    "ielts": "IELTS",
+    "cet6": "CET-6",
+    "cet4": "CET-4"
+  },
   "scan": {
     "title": "Scan · OCR Import",
     "subtitle": "Capture or pick photos, auto shadow-removal, deskew and crop, then recognize text; proofread and import to words, papers or listening subtitles. All processing stays on this device.",
@@ -274,6 +279,10 @@
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your study ledger: accuracy, writing average, vocabulary and time — all stored on this device.",
+    "recommend": {
+      "title": "Recommended order",
+      "hint": "Work through Reading → Listening → Translation → Writing within the current exam track."
+    },
     "readingAccuracy": "Reading accuracy",
     "writingAvg": "Writing average",
     "noteCount": "Vocabulary size",
@@ -898,6 +907,19 @@
     "resetFab": "Reset tutor bubble position",
     "resetFabHint": "The bubble can be dragged to either screen edge and moves aside when it covers buttons; this restores the default bottom-right spot.",
     "resetFabDone": "Bubble position reset",
+    "migration": {
+      "title": "Exam tracks & legacy data",
+      "hint": "After the three-track split (IELTS / CET-6 / CET-4), legacy data has been migrated into its exam track; the migration can be rolled back (only track assignment is restored — content, images and audio are untouched).",
+      "done": "{{n}} legacy record(s) migrated into their exam tracks.",
+      "none": "No legacy data needed migration.",
+      "rollback": "Roll back migration",
+      "rollbackConfirm": "Roll back the migration? Track assignment of legacy records returns to its pre-migration state (content unchanged).",
+      "rollbackDone": "Rolled back {{n}} record(s)",
+      "rolledBack": "Migration rolled back; legacy data is shown under the default track (IELTS).",
+      "redo": "Run migration again",
+      "redoDone": "Migrated {{n}} record(s) again",
+      "absent": "Migration has not run yet (it runs automatically on next start)."
+    },
     "presetCustom": "Custom",
     "theme": {
       "title": "Appearance",

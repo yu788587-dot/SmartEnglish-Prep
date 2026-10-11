@@ -29,6 +29,8 @@ import {
 } from '@/utils/ocr-postprocess'
 import { buildScanImport, type ScanTarget } from '@/utils/scan-import'
 import { runImport } from '@/utils/import-job'
+import { useCurrentDomain } from '@/stores/domain'
+import { defaultExamTypeOfDomain } from '@/utils/exam-domain'
 import './scan.css'
 
 interface PageState {
@@ -102,6 +104,7 @@ async function buildDictionary(pageWords: readonly OcrWord[]): Promise<Set<strin
 
 export default function ScanPage() {
   const { t } = useTranslation()
+  const domain = useCurrentDomain()
   const [title, setTitle] = useState('')
   const [pages, setPages] = useState<PageState[]>([])
   const [preprocess, setPreprocess] = useState<PreprocessOptions>(DEFAULT_PREPROCESS)
@@ -318,7 +321,14 @@ export default function ScanPage() {
       if (!theBatch) return
       // words 目标需要现有词条以跳过同名行
       const existingWords = target === 'words' ? await db.notes.toArray() : []
-      const build = buildScanImport(theBatch, target, new Date().toISOString(), existingWords)
+      // M30:试卷 / 字幕 / 答案库的产出按当前考试域归属(扫描页为共享模块,取记忆域)
+      const build = buildScanImport(
+        theBatch,
+        target,
+        new Date().toISOString(),
+        existingWords,
+        defaultExamTypeOfDomain(domain),
+      )
       if (target === 'words') {
         const dataRows = build.writes.filter((w) => w.table === 'notes').length
         if (dataRows === 0) {

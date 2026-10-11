@@ -9,6 +9,8 @@ import { ensureSeeded } from '@/db/seed'
 import { AiNotConfiguredError } from '@/api/ai-client'
 import { gradeEssay } from '@/api/grading'
 import { useSettings } from '@/stores/settings'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath } from '@/utils/exam-domain'
 import { EXAM_MIN_WORDS, EXAM_TARGET_RANGE } from '@/schemas/grading'
 import i18n from '@/i18n'
 import './writing.css'
@@ -21,6 +23,7 @@ export default function WritingEditorPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { topicId = '' } = useParams()
+  const domain = useCurrentDomain()
 
   useEffect(() => {
     void ensureSeeded()
@@ -145,7 +148,7 @@ export default function WritingEditorPage() {
         })
         message.info(t('writing.editor.degradedNote'))
       }
-      navigate(`/writing/report/${essayIdRef.current}`)
+      navigate(domainPath(domain, `writing/report/${essayIdRef.current}`))
     } catch (e) {
       if (e instanceof AiNotConfiguredError) {
         message.warning(t('writing.editor.needConfig'))
@@ -171,7 +174,7 @@ export default function WritingEditorPage() {
   return (
     <div className="editor-page">
       <header className="editor-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/writing')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'writing'))}>
           {t('writing.editor.back')}
         </Button>
         <h1 className="editor-title">{topic.category ?? t(`writing.exam.${topic.examType}`)}</h1>

@@ -18,6 +18,8 @@ import { db, LOCAL_USER_ID, newId } from '@/db'
 import type { PaperBlock, Question } from '@/db/types'
 import { INK_COLORS, INK_WIDTHS } from '@/utils/ink-geometry'
 import { getAnswerSheetForPaper } from '@/utils/answer-sheet'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath } from '@/utils/exam-domain'
 import PaperWholeView, { BlockView } from './PaperWholeView'
 import PaperReadingView from './PaperReadingView'
 import PaperGradingPanel from './PaperGradingPanel'
@@ -52,6 +54,7 @@ export default function PaperWorkPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id = '' } = useParams()
+  const domain = useCurrentDomain()
 
   const paper = useLiveQuery(() => db.examPapers.get(id), [id])
 
@@ -226,7 +229,7 @@ export default function PaperWorkPage() {
   return (
     <div className="papers-work">
       <header className="papers-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/papers')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'papers'))}>
           {t('papers.work.back')}
         </Button>
         <h1 className="papers-title">{paper.title}</h1>

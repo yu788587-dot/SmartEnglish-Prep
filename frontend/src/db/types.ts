@@ -10,6 +10,11 @@ export interface Passage {
   contentMd: string
   source?: string
   createdAt: string // ISO datetime
+  /**
+   * M30:所属考试域类型。迁移前历史行可能缺失(读取侧按默认域回落);
+   * 写入侧(种子/迁移/新导入)都会补齐。
+   */
+  examType?: ExamType
 }
 
 export type QuestionType = 'mcq' | 'tfng' | 'match' | 'gap'
@@ -101,6 +106,8 @@ export interface ListeningMaterial {
   durationS: number | null
   cues: ListeningCue[]
   createdAt: string
+  /** M30:所属考试域类型;迁移前历史行可能缺失(读取侧按默认域回落) */
+  examType?: ExamType
   /** M26:ASR 识别元数据;手工导入字幕的材料没有该字段 */
   asr?: {
     engine: 'local' | 'cloud'
@@ -116,6 +123,8 @@ export interface TranslationTopic {
   title: string
   sourceText: string
   refTranslation: string
+  /** M30:所属考试域类型;迁移前历史行可能缺失(读取侧按默认域回落) */
+  examType?: ExamType
 }
 
 export interface TranslationExercise {
@@ -126,6 +135,8 @@ export interface TranslationExercise {
   userTranslation: string
   aiFeedback?: unknown
   createdAt: string
+  /** M30:所属考试域类型(新练习写入;历史行缺失时按默认域回落) */
+  examType?: ExamType
 }
 
 export interface Note {
@@ -438,4 +449,29 @@ export interface SearchRecord {
   /** dict = 词典 entry 的词;web = 页面标题对应的可打开 URL */
   link?: string
   createdAt: string
+}
+
+// ——— M30:历史数据迁移快照(方案 B:历史行归入考试域 + 可回退) ———
+
+/** 参与迁移的三张表(其余表本就有域字段,或无域语义)。 */
+export type MigrationTable = 'passages' | 'translationTopics' | 'listeningMaterials'
+
+/**
+ * 单条受影响行的 delta 快照:只记「迁移写入了哪个 examType」。
+ * 迁移前这些行都没有 examType(缺失才进快照),回退 = 删除该键;
+ * 不复制行内容,Blob(音频/图片)完全不参与迁移。
+ */
+export interface MigrationEntry {
+  table: MigrationTable
+  id: string
+  /** 迁移写入的 examType(种子行按种子标注归域,其余行归默认域) */
+  examType: ExamType
+}
+
+/** 迁移快照表行;kind 用于区分迁移批次(如 'm30-domain')。 */
+export interface MigrationSnapshot {
+  id: string
+  kind: string
+  createdAt: string
+  entries: MigrationEntry[]
 }

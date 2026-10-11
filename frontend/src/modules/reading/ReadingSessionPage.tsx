@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
 import { ensureSeeded } from '@/db/seed'
 import type { Question } from '@/db/types'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath } from '@/utils/exam-domain'
 import LensLayer, { type SelectionInfo } from './LensPanel'
 import './reading.css'
 
@@ -42,6 +44,7 @@ export default function ReadingSessionPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { passageId = '' } = useParams()
+  const domain = useCurrentDomain()
 
   useEffect(() => {
     void ensureSeeded()
@@ -207,7 +210,7 @@ export default function ReadingSessionPage() {
   return (
     <div className="session">
       <header className="session-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/reading')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'reading'))}>
           {t('reading.session.back')}
         </Button>
         <h1 className="session-title">{passage.title}</h1>

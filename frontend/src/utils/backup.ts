@@ -1,7 +1,8 @@
 import * as XLSX from 'xlsx'
 import { db } from '@/db'
-import type { Note } from '@/db/types'
+import type { Note, Passage } from '@/db/types'
 import { answerSheetForBackup } from '@/utils/answer-sheet'
+import { LEGACY_DEFAULT_EXAM_TYPE } from '@/utils/exam-domain'
 import { APP_ID, BACKUP_TABLE_KEYS, SCHEMA_VERSION, type BackupData, type BackupFile } from '@/schemas/backup'
 
 /** 导出:全表 → 备份对象。AI 配置的 apiKey 被抹除(隐私);答案页图片 Blob 不进备份。 */
@@ -208,6 +209,15 @@ function normalizeNote(row: unknown): Note {
   }
 }
 
+/**
+ * 兼容 v1–v4 备份:v5 起 passages 带 examType;旧归档缺省时归默认考试域
+ * (与迁移口径一致;读取侧也会对缺值回落默认域,这里显式补齐便于后续查询)。
+ */
+function normalizePassage(row: unknown): Passage {
+  const p = row as Passage
+  return { ...p, examType: p.examType ?? LEGACY_DEFAULT_EXAM_TYPE }
+}
+
 function stamp(): string {
   return new Date().toISOString().slice(0, 10)
 }
@@ -271,7 +281,9 @@ export async function applyBackup(
             continue
           }
         }
-        await store.put((key === 'notes' ? normalizeNote(row) : row) as never)
+        const normalize =
+          key === 'notes' ? normalizeNote : key === 'passages' ? normalizePassage : (r: unknown) => r
+        await store.put(normalize(row) as never)
         written += 1
       }
       outcome.perTable.push({ key, found: rows.length, written, skipped })

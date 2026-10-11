@@ -10,6 +10,7 @@ import type {
   ImportJob,
   InkLayer,
   ListeningMaterial,
+  MigrationSnapshot,
   Passage,
   PracticeRecord,
   Question,
@@ -55,6 +56,7 @@ export const db = new Dexie('SmartEnglishPrep') as Dexie & {
   answerSheets: EntityTable<AnswerSheet, 'id'>
   inkLayers: EntityTable<InkLayer, 'id'>
   readingSegments: EntityTable<ReadingSegment, 'id'>
+  migrationSnapshots: EntityTable<MigrationSnapshot, 'id'>
 }
 
 db.version(1).stores({
@@ -289,6 +291,37 @@ db.version(11).stores({
   answerSheets: 'id, userId, paperId, examType, createdAt',
   inkLayers: 'id, userId, paperId, [paperId+layerKey]',
   readingSegments: 'id, userId, paperId, seq',
+})
+
+// v12:三界面考试域(M30:passages/translationTopics/listeningMaterials 追加 examType 索引
+// + 迁移快照表 migrationSnapshots)。历史数据的补字段不放进 upgrade 回调,
+// 由 utils/domain-migration.ts 的一次性启动任务完成(快照 + 可回退,见执行计划 10.4 W7)。
+db.version(12).stores({
+  passages: 'id, module, examType, level, createdAt',
+  questions: 'id, passageId, type',
+  topics: 'id, examType, category',
+  translationTopics: 'id, examType',
+  essays: 'id, userId, topicId, createdAt',
+  essayReviews: 'id, essayId, createdAt',
+  practiceRecords: 'id, userId, questionId, passageId, module, isCorrect, createdAt',
+  wrongQuestions: 'id, recordId, questionId, nextReviewAt, resolved',
+  translationExercises: 'id, userId, createdAt',
+  notes: 'id, userId, word, createdAt, updatedAt, nextReviewAt, starred, deletedAt',
+  studySessions: 'id, userId, module, startAt',
+  aiConversations: 'id, userId, roleMode, updatedAt',
+  settings: 'key',
+  listeningMaterials: 'id, userId, examType, createdAt',
+  dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+  importJobs: 'id, userId, kind, createdAt, status',
+  wordLinks: 'id, userId, fromWord, toWord, relation, source',
+  examPapers: 'id, userId, examType, createdAt',
+  scanBatches: 'id, userId, createdAt',
+  aiCache: 'keyHash, kind, createdAt',
+  searchResults: 'id, userId, source, createdAt',
+  answerSheets: 'id, userId, paperId, examType, createdAt',
+  inkLayers: 'id, userId, paperId, [paperId+layerKey]',
+  readingSegments: 'id, userId, paperId, seq',
+  migrationSnapshots: 'id, kind, createdAt',
 })
 
 /** 单用户模式下的固定 user_id,为多用户扩展预留。 */

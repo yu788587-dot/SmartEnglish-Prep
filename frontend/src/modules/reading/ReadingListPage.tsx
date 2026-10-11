@@ -7,6 +7,8 @@ import { ArrowRightOutlined, FileImageOutlined } from '@ant-design/icons'
 import { db } from '@/db'
 import { ensureSeeded } from '@/db/seed'
 import { useEffect } from 'react'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath, examTypeInDomain } from '@/utils/exam-domain'
 import './reading.css'
 
 interface Row {
@@ -20,13 +22,16 @@ interface Row {
 export default function ReadingListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const domain = useCurrentDomain()
 
   useEffect(() => {
     void ensureSeeded()
   }, [])
 
   const rows = useLiveQuery(async (): Promise<Row[]> => {
-    const passages = await db.passages.where('module').equals('reading').toArray()
+    const passages = (await db.passages.where('module').equals('reading').toArray()).filter((p) =>
+      examTypeInDomain(p.examType, domain),
+    )
     const questions = await db.questions.toArray()
     const records = await db.practiceRecords.where('module').equals('reading').toArray()
     return passages
@@ -46,7 +51,7 @@ export default function ReadingListPage() {
         return { id: p.id, title: p.title, level: p.level, count: qs.length, best }
       })
       .sort((a, b) => a.level.localeCompare(b.level) || a.title.localeCompare(b.title))
-  }, [])
+  }, [domain])
 
   const rowsFallback = useMemo(() => rows ?? [], [rows])
 
@@ -60,7 +65,7 @@ export default function ReadingListPage() {
       </Typography.Paragraph>
 
       <div style={{ marginBottom: 8 }}>
-        <Button icon={<FileImageOutlined />} onClick={() => navigate('/papers')}>
+        <Button icon={<FileImageOutlined />} onClick={() => navigate(domainPath(domain, 'papers'))}>
           {t('papers.entry')}
         </Button>
       </div>
@@ -72,7 +77,7 @@ export default function ReadingListPage() {
             type="button"
             role="listitem"
             className="toc-row"
-            onClick={() => navigate(`/reading/${row.id}`)}
+            onClick={() => navigate(domainPath(domain, `reading/${row.id}`))}
           >
             <span className="toc-num">{String(i + 1).padStart(2, '0')}</span>
             <span className="toc-title">{row.title}</span>

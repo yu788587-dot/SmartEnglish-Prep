@@ -13,6 +13,8 @@ import {
   type TranslationFeedback,
 } from '@/schemas/translation'
 import { saveWord } from '@/utils/words'
+import { useCurrentDomain } from '@/stores/domain'
+import { defaultExamTypeOfDomain, domainPath } from '@/utils/exam-domain'
 import i18n from '@/i18n'
 import './translation.css'
 
@@ -25,6 +27,7 @@ export default function TranslationWorkPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id = '' } = useParams()
+  const domain = useCurrentDomain()
 
   useEffect(() => {
     void ensureSeeded()
@@ -89,6 +92,8 @@ export default function TranslationWorkPage() {
       const res = await gradeTranslation(sourceText, refTranslation, text, i18n.language)
       const now = new Date().toISOString()
       const recordId = newId()
+      // M30:练习归属域 = 话题的域;历史视图续写时用当前域
+      const examType = topic?.examType ?? defaultExamTypeOfDomain(domain)
       if (res.ok) {
         await db.translationExercises.put({
           id: recordId,
@@ -98,6 +103,7 @@ export default function TranslationWorkPage() {
           userTranslation: text,
           aiFeedback: res.data,
           createdAt: now,
+          examType,
         })
         setFeedback({ status: 'result', data: res.data })
       } else {
@@ -109,6 +115,7 @@ export default function TranslationWorkPage() {
           userTranslation: text,
           aiFeedback: { degraded: true, raw: res.rawText },
           createdAt: now,
+          examType,
         })
         setFeedback({ status: 'degraded', raw: res.rawText })
         message.info(t('translation.work.degradedNote'))
@@ -138,7 +145,7 @@ export default function TranslationWorkPage() {
   return (
     <div className="trans-work">
       <header className="trans-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/translation')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'translation'))}>
           {t('translation.work.back')}
         </Button>
         <h1 className="trans-title">{title}</h1>

@@ -14,6 +14,8 @@ import {
 } from '@/schemas/grading'
 import { AiNotConfiguredError } from '@/api/ai-client'
 import { gradeEssay } from '@/api/grading'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath } from '@/utils/exam-domain'
 import { saveWord } from '@/utils/words'
 import i18n from '@/i18n'
 import './writing.css'
@@ -53,6 +55,7 @@ export default function WritingReportPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { essayId = '' } = useParams()
+  const domain = useCurrentDomain()
 
   const essay = useLiveQuery(() => db.essays.get(essayId), [essayId])
   const review = useLiveQuery(
@@ -154,7 +157,7 @@ export default function WritingReportPage() {
   return (
     <div className="report-page">
       <header className="report-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/writing')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'writing'))}>
           {t('writing.report.back')}
         </Button>
         <h1 className="report-title">
@@ -163,7 +166,7 @@ export default function WritingReportPage() {
         <span className="report-meta">
           {essay.wordCount} {t('writing.list.words')} · {new Date(essay.updatedAt).toLocaleDateString()}
         </span>
-        <Button size="small" onClick={() => navigate(`/writing/write/${essay.topicId ?? ''}`)}>
+        <Button size="small" onClick={() => navigate(domainPath(domain, `writing/write/${essay.topicId ?? ''}`))}>
           {t('writing.report.viewEssay')}
         </Button>
         <Button size="small" type="primary" loading={regrading} onClick={() => void regrade()}>

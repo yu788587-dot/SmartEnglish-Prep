@@ -17,11 +17,11 @@ import { LOW_CONFIDENCE, recognizePage } from '@/utils/ocr'
 import { cleanOcrText } from '@/utils/ocr-postprocess'
 import { parseAnswersFromPages, toAnswerItems } from '@/utils/answer-sheet'
 import { runImport } from '@/utils/import-job'
+import { useCurrentDomain } from '@/stores/domain'
+import { defaultExamTypeOfDomain, domainExamTypes, domainPath } from '@/utils/exam-domain'
 // 校对页的页卡样式与扫描页同源(避免复制一份 CSS)
 import '../scan/scan.css'
 import './papers.css'
-
-const EXAM_TYPES: ExamType[] = ['ielts_t2', 'ielts_t1', 'cet6', 'cet4']
 
 interface PageState {
   id: string
@@ -46,8 +46,9 @@ interface PageState {
 export default function AnswerImportPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const domain = useCurrentDomain()
   const [title, setTitle] = useState('')
-  const [examType, setExamType] = useState<ExamType>('ielts_t2')
+  const [examType, setExamType] = useState<ExamType>(() => defaultExamTypeOfDomain(domain))
   const [pages, setPages] = useState<PageState[]>([])
   const [importing, setImporting] = useState(false)
   const albumRef = useRef<HTMLInputElement | null>(null)
@@ -188,7 +189,7 @@ export default function AnswerImportPage() {
         })}`,
         6,
       )
-      navigate(`/answers/${sheetId}`)
+      navigate(domainPath(domain, `answers/${sheetId}`))
     } catch (e) {
       message.error(`${t('answers.import.saveFailed')}: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -201,7 +202,7 @@ export default function AnswerImportPage() {
   return (
     <div className="papers-page">
       <header className="papers-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/answers')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'answers'))}>
           {t('answers.work.back')}
         </Button>
         <h1 className="papers-title">{t('answers.import.title')}</h1>
@@ -222,7 +223,7 @@ export default function AnswerImportPage() {
           value={examType}
           onChange={setExamType}
           style={{ width: 132 }}
-          options={EXAM_TYPES.map((v) => ({ value: v, label: t(`papers.exam.${v}`, { defaultValue: v }) }))}
+          options={domainExamTypes(domain).map((v) => ({ value: v, label: t(`papers.exam.${v}`, { defaultValue: v }) }))}
         />
         <Button
           type="primary"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Divider, Form, Input, Radio, Select, Slider, Switch, Typography, message } from 'antd'
+import { Button, Card, Divider, Form, Input, Popconfirm, Radio, Select, Slider, Switch, Typography, message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { db } from '@/db'
@@ -29,6 +29,12 @@ import {
   loadTutorPrefs,
   saveTutorPrefs,
 } from '@/utils/tutor-prefs'
+import {
+  getDomainMigrationInfo,
+  redoDomainMigration,
+  rollbackDomainMigration,
+  type DomainMigrationInfo,
+} from '@/utils/domain-migration'
 
 const AI_SETTINGS_KEY = 'ai'
 
@@ -56,12 +62,39 @@ export default function SettingsPage() {
   // M26:听力识别(ASR)偏好
   const [asrPrefs, setAsrPrefs] = useState<AsrPrefs>(DEFAULT_ASR_PREFS)
 
+  // M30:考试域历史迁移状态(done / rolled-back / absent)
+  const [migration, setMigration] = useState<DomainMigrationInfo | null>(null)
+  const [migrating, setMigrating] = useState(false)
+
   useEffect(() => {
     void loadTutorPrefs().then((p) => setContextTokens(p.maxContextTokens))
     void loadVoices().then((v) => setEnglishVoices(listEnglishVoices(v)))
     void loadSpeechPrefs().then(setSpeechPrefs)
     void loadAsrPrefs().then(setAsrPrefs)
+    void getDomainMigrationInfo().then(setMigration)
   }, [])
+
+  const rollbackMigration = async () => {
+    setMigrating(true)
+    try {
+      const r = await rollbackDomainMigration()
+      setMigration(await getDomainMigrationInfo())
+      message.success(t('settings.migration.rollbackDone', { n: r?.restored ?? 0 }))
+    } finally {
+      setMigrating(false)
+    }
+  }
+
+  const redoMigration = async () => {
+    setMigrating(true)
+    try {
+      const r = await redoDomainMigration()
+      setMigration(await getDomainMigrationInfo())
+      message.success(t('settings.migration.redoDone', { n: r.migrated }))
+    } finally {
+      setMigrating(false)
+    }
+  }
 
   /** 系统语音试听:在用户手势内调用,结果作为自检证据 */
   const probeSystemVoice = async () => {
@@ -409,6 +442,43 @@ export default function SettingsPage() {
               </>
             )}
           </div>
+        )}
+      </Card>
+
+      <Card title={t('settings.migration.title')} style={{ marginBottom: 16 }}>
+        <Typography.Paragraph type="secondary">{t('settings.migration.hint')}</Typography.Paragraph>
+        {migration?.status === 'done' && migration.affected > 0 && (
+          <>
+            <Typography.Text>
+              {t('settings.migration.done', { n: migration.affected })}
+            </Typography.Text>
+            <div style={{ marginTop: 8 }}>
+              <Popconfirm
+                title={t('settings.migration.rollbackConfirm')}
+                onConfirm={() => void rollbackMigration()}
+              >
+                <Button size="small" danger loading={migrating}>
+                  {t('settings.migration.rollback')}
+                </Button>
+              </Popconfirm>
+            </div>
+          </>
+        )}
+        {migration?.status === 'done' && migration.affected === 0 && (
+          <Typography.Text type="secondary">{t('settings.migration.none')}</Typography.Text>
+        )}
+        {migration?.status === 'rolled-back' && (
+          <>
+            <Typography.Text>{t('settings.migration.rolledBack')}</Typography.Text>
+            <div style={{ marginTop: 8 }}>
+              <Button size="small" loading={migrating} onClick={() => void redoMigration()}>
+                {t('settings.migration.redo')}
+              </Button>
+            </div>
+          </>
+        )}
+        {migration?.status === 'absent' && (
+          <Typography.Text type="secondary">{t('settings.migration.absent')}</Typography.Text>
         )}
       </Card>
 

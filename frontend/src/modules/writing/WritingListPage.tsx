@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { Spin, Typography } from 'antd'
@@ -6,14 +6,14 @@ import { ArrowRightOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { db } from '@/db'
 import { ensureSeeded } from '@/db/seed'
-import type { Topic } from '@/db/types'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainExamTypes, domainOfExamType, domainPath } from '@/utils/exam-domain'
 import './writing.css'
-
-const EXAM_ORDER: Topic['examType'][] = ['ielts_t2', 'cet4', 'cet6']
 
 export default function WritingListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const domain = useCurrentDomain()
 
   useEffect(() => {
     void ensureSeeded()
@@ -36,10 +36,20 @@ export default function WritingListPage() {
     [],
   )
 
-  const grouped = EXAM_ORDER.map((exam) => ({
-    exam,
-    items: (topics ?? []).filter((t) => t.examType === exam),
-  })).filter((g) => g.items.length > 0)
+  const grouped = domainExamTypes(domain)
+    .map((exam) => ({
+      exam,
+      items: (topics ?? []).filter((t) => t.examType === exam),
+    }))
+    .filter((g) => g.items.length > 0)
+
+  // 我的作文按域过滤:经 topicId 归属该域;无关联话题的(裸题目)归默认域
+  const myEssays = useMemo(() => {
+    const topicById = new Map((topics ?? []).map((tp) => [tp.id, tp]))
+    return (essays ?? []).filter(
+      (e) => domainOfExamType(topicById.get(e.topicId ?? '')?.examType) === domain,
+    )
+  }, [essays, topics, domain])
 
   if (!topics || !essays) {
     return (
@@ -66,7 +76,7 @@ export default function WritingListPage() {
               key={topic.id}
               type="button"
               className="writing-row"
-              onClick={() => navigate(`/writing/write/${topic.id}`)}
+              onClick={() => navigate(domainPath(domain, `writing/write/${topic.id}`))}
             >
               <span className="writing-row-title">{topic.prompt}</span>
               <span className="writing-row-meta">
@@ -78,15 +88,15 @@ export default function WritingListPage() {
         </section>
       ))}
 
-      {essays.length > 0 && (
+      {myEssays.length > 0 && (
         <section style={{ marginTop: 40 }}>
           <div className="writing-group-label">{t('writing.list.myEssays')}</div>
-          {essays.map((e) => (
+          {myEssays.map((e) => (
             <button
               key={e.id}
               type="button"
               className="writing-row"
-              onClick={() => navigate(`/writing/report/${e.id}`)}
+              onClick={() => navigate(domainPath(domain, `writing/report/${e.id}`))}
             >
               <span className="writing-row-title">{e.prompt ?? e.content.slice(0, 80)}</span>
               <span className="writing-row-meta">
@@ -107,7 +117,7 @@ export default function WritingListPage() {
         </section>
       )}
 
-      {topics.length === 0 && (
+      {grouped.length === 0 && myEssays.length === 0 && (
         <Typography.Text type="secondary">{t('writing.list.empty')}</Typography.Text>
       )}
     </div>

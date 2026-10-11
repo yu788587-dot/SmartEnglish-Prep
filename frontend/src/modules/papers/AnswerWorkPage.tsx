@@ -6,10 +6,10 @@ import { ArrowLeftOutlined, DeleteOutlined, PlusOutlined, SaveOutlined } from '@
 import { useTranslation } from 'react-i18next'
 import { db, newId } from '@/db'
 import type { AnswerItem, ExamType } from '@/db/types'
+import { useCurrentDomain } from '@/stores/domain'
+import { defaultExamTypeOfDomain, domainExamTypes, domainPath } from '@/utils/exam-domain'
 import PaperWholeView from './PaperWholeView'
 import './papers.css'
-
-const EXAM_TYPES: ExamType[] = ['ielts_t2', 'ielts_t1', 'cet6', 'cet4']
 
 /**
  * M28 答案详情:整卷查看(与试卷页同一公共组件,可缩放)+ 结构化答案条目校对。
@@ -19,11 +19,12 @@ export default function AnswerWorkPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id = '' } = useParams()
+  const domain = useCurrentDomain()
 
   const sheet = useLiveQuery(() => db.answerSheets.get(id), [id])
 
   const [title, setTitle] = useState('')
-  const [examType, setExamType] = useState<ExamType>('ielts_t2')
+  const [examType, setExamType] = useState<ExamType>(() => defaultExamTypeOfDomain(domain))
   const [items, setItems] = useState<AnswerItem[]>([])
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -81,7 +82,7 @@ export default function AnswerWorkPage() {
   return (
     <div className="papers-work">
       <header className="papers-header">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/answers')}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(domainPath(domain, 'answers'))}>
           {t('answers.work.back')}
         </Button>
         <Input
@@ -100,7 +101,7 @@ export default function AnswerWorkPage() {
             setDirty(true)
           }}
           style={{ width: 124 }}
-          options={EXAM_TYPES.map((v) => ({ value: v, label: t(`papers.exam.${v}`, { defaultValue: v }) }))}
+          options={domainExamTypes(domain).map((v) => ({ value: v, label: t(`papers.exam.${v}`, { defaultValue: v }) }))}
         />
         <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!dirty} onClick={() => void save()}>
           {t('answers.work.save')}

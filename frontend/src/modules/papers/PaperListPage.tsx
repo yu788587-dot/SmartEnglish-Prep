@@ -4,16 +4,21 @@ import { Button, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { ArrowRightOutlined, FileImageOutlined, SolutionOutlined } from '@ant-design/icons'
 import { db } from '@/db'
+import { useCurrentDomain } from '@/stores/domain'
+import { domainPath, examTypeInDomain } from '@/utils/exam-domain'
 import './papers.css'
 
 export default function PaperListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const domain = useCurrentDomain()
 
   const papers = useLiveQuery(
     async () =>
-      (await db.examPapers.toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [],
+      (await db.examPapers.toArray())
+        .filter((p) => examTypeInDomain(p.examType, domain))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [domain],
   )
 
   const rows = papers ?? []
@@ -28,7 +33,7 @@ export default function PaperListPage() {
       </Typography.Paragraph>
 
       <div style={{ marginBottom: 8 }}>
-        <Button icon={<SolutionOutlined />} onClick={() => navigate('/answers')}>
+        <Button icon={<SolutionOutlined />} onClick={() => navigate(domainPath(domain, 'answers'))}>
           {t('answers.entry')}
         </Button>
       </div>
@@ -52,7 +57,7 @@ export default function PaperListPage() {
               type="button"
               role="listitem"
               className="toc-row"
-              onClick={() => navigate(`/papers/${p.id}`)}
+              onClick={() => navigate(domainPath(domain, `papers/${p.id}`))}
             >
               <span className="toc-num">{String(i + 1).padStart(2, '0')}</span>
               <span className="toc-title">{p.title}</span>

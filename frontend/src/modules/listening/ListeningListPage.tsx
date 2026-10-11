@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
 import { parsePlainLines, parseSrt } from '@/utils/srt'
 import type { ListeningCue } from '@/db/types'
+import { useCurrentDomain } from '@/stores/domain'
+import { defaultExamTypeOfDomain, domainPath, examTypeInDomain } from '@/utils/exam-domain'
 import './listening.css'
 
 function parseSubtitleInput(input: string): ListeningCue[] | null {
@@ -25,13 +27,14 @@ function parseSubtitleInput(input: string): ListeningCue[] | null {
 export default function ListeningListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const domain = useCurrentDomain()
 
   const materials = useLiveQuery(
     async () =>
-      (await db.listeningMaterials.toArray()).sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      ),
-    [],
+      (await db.listeningMaterials.toArray())
+        .filter((m) => examTypeInDomain(m.examType, domain))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [domain],
   )
 
   const [title, setTitle] = useState('')
@@ -69,6 +72,7 @@ export default function ListeningListPage() {
         audioBlob: audioFile,
         durationS: null,
         cues,
+        examType: defaultExamTypeOfDomain(domain),
         createdAt: new Date().toISOString(),
       })
       setTitle('')
@@ -76,7 +80,7 @@ export default function ListeningListPage() {
       setAudioFile(null)
       if (cues.length === 0) {
         message.success(t('listening.import.savedNoSubtitle'))
-        navigate(`/listening/work/${id}`)
+        navigate(domainPath(domain, `listening/work/${id}`))
       } else {
         message.success(t('listening.import.saved'))
       }
@@ -147,7 +151,7 @@ export default function ListeningListPage() {
               key={m.id}
               type="button"
               className="listen-row"
-              onClick={() => navigate(`/listening/work/${m.id}`)}
+              onClick={() => navigate(domainPath(domain, `listening/work/${m.id}`))}
             >
               <span className="listen-row-title">{m.title}</span>
               <span className="listen-leader" aria-hidden />
