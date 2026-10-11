@@ -49,11 +49,13 @@
     "target": {
       "words": "导入单词本",
       "paper": "导入试卷",
-      "subtitle": "导入听力字幕"
+      "subtitle": "导入听力字幕",
+      "answer": "导入答案库"
     },
     "pageCount": "已识别 {{done}} / {{total}} 页",
     "needOcr": "还没有已识别的页面,先完成 OCR 再保存或导入",
     "noWords": "没有解析出可导入的单词(每行一个词,如「expand 扩大」)",
+    "noAnswers": "没有解析出题号 + 答案(可先入库,再在答案详情页补录)",
     "importDone": "导入完成",
     "importCounts": "新增 {{created}} · 覆盖 {{updated}}",
     "undoHint": "可在「数据 → 最近导入」撤销({{seconds}} 秒内)",
@@ -117,6 +119,63 @@
       "zoom": "缩放",
       "gapPlaceholder": "填写答案",
       "wholeHint": "切到「切分」视图可作答与判分;两个视图的答题状态互通。"
+    }
+  },
+  "answers": {
+    "entry": "答案库",
+    "source": {
+      "scan": "扫描",
+      "album": "相册",
+      "file": "文件"
+    },
+    "list": {
+      "title": "答案库 · 参考答案",
+      "subtitle": "把答案页扫进来或从相册 / 文件导入,校对成结构化答案(题号 + 标准答案);绑定试卷后供判分取用。图片仅存本地设备,不进 JSON 备份。",
+      "empty": "还没有答案——点「导入答案」选图,或去「扫描」页把目标切到「导入答案库」。",
+      "import": "导入答案",
+      "goScan": "去扫描导入",
+      "filterExam": "考试类型",
+      "filterPaper": "关联试卷",
+      "all": "全部",
+      "unbound": "未绑定",
+      "bind": "绑定试卷",
+      "setDefault": "设为默认",
+      "defaultDone": "已设为该试卷的默认答案",
+      "missingPaper": "试卷已删除",
+      "delete": "删除",
+      "deleteConfirm": "删除这份答案(含页面图片)?",
+      "deleted": "已删除「{{title}}」",
+      "pagesUnit": "页",
+      "itemsUnit": "条答案"
+    },
+    "import": {
+      "title": "导入答案",
+      "subtitle": "选图后本地去阴影 / 纠偏 / 裁边并 OCR;校对文本后自动解析题号与答案,保存走导入撤销框架(30 分钟内可在「数据」页撤销)。全程本地处理,图片不出设备。",
+      "titlePlaceholder": "答案标题(如:2024-06 六级真题 答案)",
+      "album": "从相册选图",
+      "file": "选择文件",
+      "imageOnly": "{{name}} 不是图片,已跳过",
+      "imageOnlyHint": "支持图片(如为 PDF,请先转成图片)",
+      "defaultTitle": "未命名答案",
+      "ocrFailed": "OCR 识别失败(首次使用需联网下载语言包)",
+      "needOcr": "还没有识别完成的页,先完成 OCR 再保存",
+      "parsed": "已解析 {{n}} 条答案",
+      "save": "保存答案",
+      "saveDone": "已保存 {{n}} 条答案",
+      "saveFailed": "保存失败",
+      "hint": "提示:识别结果是估算,请对照左侧缩略图校对文本;保存后在详情页仍可逐条修改题号与答案。"
+    },
+    "work": {
+      "back": "答案库",
+      "hint": "整卷视图与试卷页一致(可缩放);下方条目是判分取答案的数据源,可增删改后保存。绑定试卷与设默认在答案库列表操作。",
+      "items": "答案条目",
+      "addItem": "加一行",
+      "numberPlaceholder": "题号",
+      "answerPlaceholder": "标准答案",
+      "noItems": "还没有条目——点「加一行」补录,或回列表重新导入。",
+      "bindHint": "在「答案库」列表页可把本答案绑定到某张试卷,并设为该卷默认答案。",
+      "save": "保存修改",
+      "saved": "已保存"
     }
   },
   "sky": {
@@ -398,6 +457,7 @@
       "notes": "生词",
       "studySessions": "学习时长",
       "aiConversations": "助教会话",
+      "answerSheets": "答案库",
       "settings": "设置"
     },
     "danger": {

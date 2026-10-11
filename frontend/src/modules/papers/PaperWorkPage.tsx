@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, Input, Radio, Slider, Spin, Typography, message } from 'antd'
+import { Button, Input, Radio, Spin, Typography, message } from 'antd'
 import { ArrowLeftOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
 import type { PaperBlock, Question } from '@/db/types'
+import PaperWholeView, { BlockView } from './PaperWholeView'
 import './papers.css'
 
 const TFNG_OPTIONS = ['TRUE', 'FALSE', 'NOT GIVEN'] as const
@@ -52,7 +53,6 @@ export default function PaperWorkPage() {
   )
 
   const [view, setView] = useState<ViewMode>('whole')
-  const [scale, setScale] = useState(1)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
   const [attemptId, setAttemptId] = useState(() => newId())
@@ -64,28 +64,6 @@ export default function PaperWorkPage() {
   elapsedRef.current = elapsed
 
   const startedAtIso = useMemo(() => new Date().toISOString(), [attemptId])
-  const imageUrlMap = useLiveQuery(
-    async () => {
-      if (!paper) return {}
-      const map: Record<string, string> = {}
-      for (const page of paper.pages) {
-        if (page.imageBlob) {
-          map[String(page.index)] = URL.createObjectURL(page.imageBlob)
-        }
-      }
-      return map
-    },
-    [paper?.id],
-  )
-
-  // 卸载时回收 objectURL(简化:liveQuery 重建后旧 URL 由浏览器 GC 兜底)
-  useEffect(() => {
-    return () => {
-      if (imageUrlMap) {
-        for (const url of Object.values(imageUrlMap)) URL.revokeObjectURL(url)
-      }
-    }
-  }, [imageUrlMap])
 
   useEffect(() => {
     if (submitted) return
@@ -237,21 +215,6 @@ export default function PaperWorkPage() {
               { value: 'split', label: t('papers.work.split') },
             ]}
           />
-          {view === 'whole' && (
-            <div className="papers-zoom">
-              <span className="papers-zoom-label">{t('papers.work.zoom')}</span>
-              <Slider
-                min={0.5}
-                max={2}
-                step={0.1}
-                value={scale}
-                onChange={setScale}
-                style={{ width: 140 }}
-                tooltip={{ formatter: (v) => `${Math.round((v ?? 1) * 100)}%` }}
-              />
-              <span className="papers-zoom-value">{Math.round(scale * 100)}%</span>
-            </div>
-          )}
           <span className="papers-progress">
             {t('reading.session.answered')}{' '}
             <strong>
@@ -262,39 +225,10 @@ export default function PaperWorkPage() {
       )}
 
       {view === 'whole' ? (
-        <div className="papers-whole">
-          {paper.pages.map((page) => {
-            const imageUrl = imageUrlMap?.[String(page.index)]
-            return (
-              <section key={page.index} className="papers-page-card">
-                {imageUrl ? (
-                  <div className="papers-zoom-wrap">
-                    <div
-                      className="papers-zoom-inner"
-                      style={{ transform: `scale(${scale})`, width: `${100 / scale}%` }}
-                    >
-                      <img src={imageUrl} alt={`page ${page.index + 1}`} />
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className="papers-zoom-inner"
-                    style={{ transform: `scale(${scale})`, width: `${100 / scale}%` }}
-                  >
-                    {page.blocks.map((b, bi) => (
-                      <BlockView key={bi} block={b} />
-                    ))}
-                  </div>
-                )}
-              </section>
-            )
-          })}
-          {hasQuestions && view === 'whole' && (
-            <Typography.Text type="secondary" className="papers-whole-hint">
-              {t('papers.work.wholeHint')}
-            </Typography.Text>
-          )}
-        </div>
+        <PaperWholeView
+          pages={paper.pages}
+          hint={hasQuestions ? t('papers.work.wholeHint') : undefined}
+        />
       ) : (
         <div className="papers-split">
           <article className="papers-doc">
@@ -361,24 +295,6 @@ export default function PaperWorkPage() {
       )}
     </div>
   )
-}
-
-/** 卷面块渲染:标题/说明/篇章/题干/图片占位。 */
-function BlockView({ block }: { block: PaperBlock }) {
-  switch (block.kind) {
-    case 'heading':
-      return <h3 className="papers-block-heading">{block.text}</h3>
-    case 'instructions':
-      return <p className="papers-block-instructions">{block.text}</p>
-    case 'passage':
-      return <p className="papers-block-passage">{block.text}</p>
-    case 'question':
-      return <p className="papers-block-question">{block.text}</p>
-    case 'image':
-      return <p className="papers-block-image">[图]</p>
-    default:
-      return <p>{block.text}</p>
-  }
 }
 
 interface PaperQuestionItemProps {

@@ -2,13 +2,14 @@ import { z } from 'zod'
 
 /** 备份文件与各表记录的 Zod Schema(执行计划 6.2)。导入必须"先校验、后写入"。 */
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 /**
  * 可导入的备份版本。
- * v2 起 notes 带音标/释义/SRS/墓碑;v3 起新增 wordLinks(单词关系);旧版归档仍须可读。
+ * v2 起 notes 带音标/释义/SRS/墓碑;v3 起新增 wordLinks(单词关系);v4 起新增
+ * answerSheets(答案库的结构性答案;页图片 Blob 不进备份)。旧版归档仍须可读。
  */
-export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, SCHEMA_VERSION] as const
+export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, 3, SCHEMA_VERSION] as const
 export const APP_ID = 'SmartEnglish-Prep'
 
 const iso = z.string().min(1)
@@ -147,6 +148,49 @@ export const dictationRecordSchema = z.object({
   createdAt: iso,
 })
 
+/** M28:答案库。页对象只保留结构性 blocks(图片 Blob 不进 JSON,与试卷页口径一致)。 */
+export const answerItemSchema = z.object({
+  id: idField,
+  number: z.string(),
+  answer: z.string(),
+  kind: z.string().nullish(),
+  points: z.number().nullish(),
+  /** 位置框:值域 0–1 的页面相对比例(M29 逐题裁图用,可选) */
+  box: z
+    .object({
+      page: z.number(),
+      x: z.number(),
+      y: z.number(),
+      w: z.number(),
+      h: z.number(),
+    })
+    .nullish(),
+})
+
+export const answerSheetPageSchema = z.object({
+  index: z.number(),
+  blocks: z.array(
+    z.object({
+      kind: z.string(),
+      text: z.string(),
+      refId: z.string().nullish(),
+    }),
+  ),
+})
+
+export const answerSheetSchema = z.object({
+  id: idField,
+  userId: idField,
+  title: z.string(),
+  examType: z.string(),
+  source: z.string(),
+  paperId: z.string().nullish(),
+  isDefault: z.boolean().nullish(),
+  createdAt: iso,
+  pages: z.array(answerSheetPageSchema).default([]),
+  items: z.array(answerItemSchema).default([]),
+})
+
 export const aiCacheEntrySchema = z.object({
   keyHash: z.string().min(1),
   kind: z.string(),
@@ -179,7 +223,12 @@ export const settingSchema = z.object({
 /** 备份文件结构(6.2)。AI 配置的 apiKey 导出时被抹除(隐私),导入时空值不覆盖本地。 */
 export const backupFileSchema = z.object({
   app: z.literal(APP_ID),
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(SCHEMA_VERSION)]),
+  schemaVersion: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(SCHEMA_VERSION),
+  ]),
   exportedAt: iso,
   data: z.object({
     passages: z.array(passageSchema),
@@ -197,6 +246,9 @@ export const backupFileSchema = z.object({
     // examPapers / scanBatches 不进备份——它们的页对象可携带 Blob(与
     // listeningMaterials 同一处置原则),跨设备请从原始文件重新导入。
     wordLinks: z.array(wordLinkSchema).default([]),
+    // v4 新增表:答案库的结构性答案(题号/答案/条目)。页图片 Blob 已在导出时
+    // 剥离(见 utils/answer-sheet.ts 的 answerSheetForBackup),故可安全进 JSON。
+    answerSheets: z.array(answerSheetSchema).default([]),
     studySessions: z.array(studySessionSchema),
     aiConversations: z.array(aiConversationSchema),
     settings: z.array(settingSchema),
@@ -218,6 +270,7 @@ export const BACKUP_TABLE_KEYS = [
   'notes',
   'dictationRecords',
   'wordLinks',
+  'answerSheets',
   'studySessions',
   'aiConversations',
   'settings',

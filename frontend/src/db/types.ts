@@ -220,6 +220,43 @@ export interface ExamPaper {
   sections: PaperSection[]
 }
 
+// ——— M28:试卷答案库(判分数据前置,供 M29 取答案) ———
+
+/** 答案来源:scan = 扫描页拍摄链路;album = 相册选图;file = 文件选择 */
+export type AnswerSource = 'scan' | 'album' | 'file'
+
+/** 结构化答案条目;box 为可选位置框(M29 逐题裁图用,值域为 0–1 的页面相对比例)。 */
+export interface AnswerItem {
+  id: string
+  /** 卷面题号,保留原写法(如 "1" / "12a" / "T1") */
+  number: string
+  answer: string
+  /** 题型;解析时可推断(mcq/tfng),允许缺省 */
+  kind?: string
+  /** 分值(可选) */
+  points?: number
+  box?: { page: number; x: number; y: number; w: number; h: number }
+}
+
+/**
+ * 答案卷:页结构与试卷同构(复用 PaperPage),另带结构化答案条目。
+ * 页图片 Blob 仅存本地(与试卷同口径,不进 JSON 备份);条目等结构数据进备份。
+ */
+export interface AnswerSheet {
+  id: string
+  userId: string
+  title: string
+  examType: ExamType
+  source: AnswerSource
+  /** 关联试卷(列表页可绑定/解绑);同一试卷可挂多份答案 */
+  paperId?: string
+  /** 同卷多份答案时标记默认;取答案函数层优先取默认,否则取最新 */
+  isDefault?: boolean
+  createdAt: string
+  pages: PaperPage[]
+  items: AnswerItem[]
+}
+
 export interface StudySession {
   id: string
   userId: string
@@ -299,8 +336,8 @@ export interface ScanPage {
   createdAt: string
 }
 
-/** 扫描产物可去往的模块。 */
-export type ScanImportTarget = 'paper' | 'words' | 'subtitle' | null
+/** 扫描产物可去往的模块(M28 追加 answer:答案库)。 */
+export type ScanImportTarget = 'paper' | 'words' | 'subtitle' | 'answer' | null
 
 export interface ScanBatch {
   id: string

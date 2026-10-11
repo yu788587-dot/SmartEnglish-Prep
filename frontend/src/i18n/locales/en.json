@@ -49,11 +49,13 @@
     "target": {
       "words": "To word book",
       "paper": "To exam papers",
-      "subtitle": "To listening subtitles"
+      "subtitle": "To listening subtitles",
+      "answer": "To answer library"
     },
     "pageCount": "Recognized {{done}} / {{total}} pages",
     "needOcr": "No recognized pages yet — finish OCR first",
     "noWords": "No importable words parsed (one word per line, e.g. \"expand 扩大\")",
+    "noAnswers": "No numbered answers parsed (you can still save the sheet and add entries on its detail page)",
     "importDone": "Import done",
     "importCounts": "Created {{created}} · Updated {{updated}}",
     "undoHint": "Undo in Data → Recent imports (within {{seconds}}s)",
@@ -117,6 +119,63 @@
       "zoom": "Zoom",
       "gapPlaceholder": "Type your answer",
       "wholeHint": "Switch to Split view to answer and score; answer states are shared across views."
+    }
+  },
+  "answers": {
+    "entry": "Answer library",
+    "source": {
+      "scan": "Scan",
+      "album": "Album",
+      "file": "File"
+    },
+    "list": {
+      "title": "Answer library · Reference keys",
+      "subtitle": "Scan answer pages or import them from album / files, then proofread into structured answers (number + key). Bind a sheet to a paper so scoring can use it. Images stay on this device and are excluded from JSON backups.",
+      "empty": "No answers yet — click Import answers, or use Scan with the “To answer library” target.",
+      "import": "Import answers",
+      "goScan": "Go to Scan",
+      "filterExam": "Exam type",
+      "filterPaper": "Linked paper",
+      "all": "All",
+      "unbound": "Unbound",
+      "bind": "Bind paper",
+      "setDefault": "Set default",
+      "defaultDone": "Set as the default key for this paper",
+      "missingPaper": "Paper deleted",
+      "delete": "Delete",
+      "deleteConfirm": "Delete this answer sheet (including page images)?",
+      "deleted": "Deleted \"{{title}}\"",
+      "pagesUnit": "pages",
+      "itemsUnit": "answers"
+    },
+    "import": {
+      "title": "Import answers",
+      "subtitle": "Images are de-shadowed, deskewed, cropped and OCR'd locally; proofread the text and it is parsed into numbered answers. Saving goes through the import/undo framework (undo within 30 minutes on the Data page). Everything stays local — images never leave this device.",
+      "titlePlaceholder": "Answer title (e.g. CET-6 2024-06 key)",
+      "album": "Pick from album",
+      "file": "Choose files",
+      "imageOnly": "{{name}} is not an image and was skipped",
+      "imageOnlyHint": "Images only (convert PDFs to images first)",
+      "defaultTitle": "Untitled answers",
+      "ocrFailed": "OCR failed (the first run downloads language packs online)",
+      "needOcr": "No recognized pages yet — finish OCR before saving",
+      "parsed": "Parsed {{n}} answers",
+      "save": "Save answers",
+      "saveDone": "Saved {{n}} answers",
+      "saveFailed": "Save failed",
+      "hint": "Tip: recognition is an estimate — proofread against the thumbnails; you can still edit every number and answer on the detail page."
+    },
+    "work": {
+      "back": "Answer library",
+      "hint": "The whole-paper view matches the paper page (zoomable); the entries below are what scoring reads — add, edit or remove them, then save. Binding and default marking live on the list page.",
+      "items": "Answer entries",
+      "addItem": "Add row",
+      "numberPlaceholder": "No.",
+      "answerPlaceholder": "Key",
+      "noItems": "No entries yet — click “Add row”, or re-import from the list.",
+      "bindHint": "Bind this sheet to a paper and mark it as the paper's default on the Answer library list page.",
+      "save": "Save changes",
+      "saved": "Saved"
     }
   },
   "sky": {
@@ -398,6 +457,7 @@
       "notes": "Vocabulary",
       "studySessions": "Study sessions",
       "aiConversations": "Tutor conversations",
+      "answerSheets": "Answer library",
       "settings": "Settings"
     },
     "danger": {

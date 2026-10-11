@@ -11,6 +11,8 @@
 
 import { LOCAL_USER_ID, newId } from '@/db'
 import type {
+  AnswerItem,
+  AnswerSheet,
   ExamPaper,
   ImportJob,
   ListeningCue,
@@ -20,6 +22,7 @@ import type {
   PaperPage,
   ScanBatch,
 } from '@/db/types'
+import { parseAnswersFromPages, toAnswerItems } from '@/utils/answer-sheet'
 import { wordKey } from '@/utils/words'
 import type { ImportWrite } from '@/utils/import-job'
 
@@ -159,6 +162,41 @@ export function buildSubtitleWrites(batch: ScanBatch, now: string): { writes: Im
   return { writes: [{ table: 'listeningMaterials', id: materialId, after: material }], materialId }
 }
 
+/**
+ * 目标 = 答案库(M28):整批建一份 AnswerSheet,页复用扫描图(1:1 原件),
+ * 答案条目由校对文本解析(M29 判分取答案的数据前置)。
+ * examType 默认 ielts_t2(与试卷构建同口径),可在答案详情页改。
+ */
+export function buildAnswerWrites(
+  batch: ScanBatch,
+  now: string,
+  makeId: () => string = newId,
+): { writes: ImportWrite[]; sheetId: string; items: AnswerItem[] } {
+  const sheetId = newId()
+  const pages: PaperPage[] = batch.pages.map((p, index) => ({
+    index,
+    imageBlob: p.imageBlob,
+    blocks: [
+      {
+        kind: 'passage' as const,
+        text: p.editedText,
+      } satisfies PaperBlock,
+    ],
+  }))
+  const items = toAnswerItems(parseAnswersFromPages(batch.pages.map((p) => p.editedText)), makeId)
+  const sheet: AnswerSheet = {
+    id: sheetId,
+    userId: LOCAL_USER_ID,
+    title: batch.title,
+    examType: 'ielts_t2',
+    source: 'scan',
+    createdAt: now,
+    pages,
+    items,
+  }
+  return { writes: [{ table: 'answerSheets', id: sheetId, after: sheet }], sheetId, items }
+}
+
 export interface ScanImportBuild {
   label: string
   writes: ImportWrite[]
@@ -181,12 +219,15 @@ export function buildScanImport(
     words: '单词本',
     paper: '试卷',
     subtitle: '听力字幕',
+    answer: '答案库',
   }
   const writes: ImportWrite[] = []
   if (target === 'words') {
     writes.push(...buildWordsWrites(batch.pages.map((p) => p.editedText), existingWords, now).writes)
   } else if (target === 'paper') {
     writes.push(...buildPaperWrites(batch, now).writes)
+  } else if (target === 'answer') {
+    writes.push(...buildAnswerWrites(batch, now).writes)
   } else {
     writes.push(...buildSubtitleWrites(batch, now).writes)
   }

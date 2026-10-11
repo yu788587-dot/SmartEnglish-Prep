@@ -12,7 +12,7 @@ import {
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
-import type { ScanBatch } from '@/db/types'
+import type { AnswerSheet, ScanBatch } from '@/db/types'
 import { DEFAULT_PREPROCESS, type PreprocessOptions, preprocessImageFile } from '@/utils/image-preprocess'
 import {
   LOW_CONFIDENCE,
@@ -64,6 +64,7 @@ const TARGET_OPTIONS: { value: ScanTarget }[] = [
   { value: 'words' },
   { value: 'paper' },
   { value: 'subtitle' },
+  { value: 'answer' },
 ]
 
 const LANG_OPTIONS: { value: OcrLang; labelKey: string }[] = [
@@ -324,6 +325,12 @@ export default function ScanPage() {
           message.warning(t('scan.noWords'))
           return
         }
+      }
+      if (target === 'answer') {
+        // 答案库:0 条解析结果仍可入库(可在详情页补),但先提示避免误以为识别失败
+        const sheetWrite = build.writes.find((w) => w.table === 'answerSheets')
+        const itemCount = sheetWrite ? ((sheetWrite.after as AnswerSheet).items.length ?? 0) : 0
+        if (itemCount === 0) message.warning(t('scan.noAnswers'))
       }
       const outcome = await runImport({ kind: 'scan', label: build.label, writes: build.writes })
       message.success(

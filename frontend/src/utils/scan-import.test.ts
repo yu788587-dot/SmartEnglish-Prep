@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { linesToWordRows, buildWordsWrites, buildScanImport } from './scan-import'
+import { linesToWordRows, buildWordsWrites, buildScanImport, buildAnswerWrites } from './scan-import'
 import type { ScanBatch } from '@/db/types'
 
 describe('linesToWordRows', () => {
@@ -143,5 +143,33 @@ describe('buildScanImport', () => {
     const build = buildScanImport(makeBatch(), 'words', now, [{ word: 'expand' }])
     expect(build.writes.length).toBe(1) // 只有批次行
     expect(build.writes[0].table).toBe('scanBatches')
+  })
+
+  it('answer 目标(M28):建一份 AnswerSheet,页带原图 + 解析出的答案条目', () => {
+    const batch = makeBatch()
+    batch.pages[0].editedText = '1. B\n2、TRUE'
+    const build = buildScanImport(batch, 'answer', now)
+    expect(build.writes.length).toBe(2) // 1 答案卷 + 1 批次行
+    expect(build.writes[0].table).toBe('answerSheets')
+    const sheet = build.writes[0].after as Record<string, unknown>
+    expect(sheet.source).toBe('scan')
+    expect(sheet.examType).toBe('ielts_t2')
+    const pages = sheet.pages as Array<Record<string, unknown>>
+    expect(pages[0].imageBlob).toBeInstanceOf(Blob)
+    const items = sheet.items as Array<{ number: string; answer: string; kind?: string }>
+    expect(items.map((i) => `${i.number}${i.answer}`)).toEqual(['1B', '2TRUE'])
+    expect(items[1].kind).toBe('tfng')
+    expect(build.label).toContain('答案库')
+    expect((build.writes[1].after as ScanBatch).importedAs).toBe('answer')
+  })
+
+  it('buildAnswerWrites:跨页解析答案,条目 id 唯一', () => {
+    const batch = makeBatch()
+    batch.pages[0].editedText = '1. A'
+    batch.pages.push({ ...batch.pages[0], id: 'p2', editedText: '2. B' })
+    const { items, sheetId } = buildAnswerWrites(batch, now)
+    expect(items.map((i) => i.number)).toEqual(['1', '2'])
+    expect(new Set(items.map((i) => i.id)).size).toBe(2)
+    expect(sheetId).toBeTruthy()
   })
 })

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { Button, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { ArrowRightOutlined, FileImageOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, FileImageOutlined, SolutionOutlined } from '@ant-design/icons'
 import { db } from '@/db'
 import './papers.css'
 
@@ -26,6 +26,12 @@ export default function PaperListPage() {
       <Typography.Paragraph type="secondary" style={{ maxWidth: '56ch' }}>
         {t('papers.list.subtitle')}
       </Typography.Paragraph>
+
+      <div style={{ marginBottom: 8 }}>
+        <Button icon={<SolutionOutlined />} onClick={() => navigate('/answers')}>
+          {t('answers.entry')}
+        </Button>
+      </div>
 
       {rows.length === 0 && (
         <div className="papers-empty">

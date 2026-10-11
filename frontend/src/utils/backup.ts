@@ -1,9 +1,10 @@
 import * as XLSX from 'xlsx'
 import { db } from '@/db'
 import type { Note } from '@/db/types'
+import { answerSheetForBackup } from '@/utils/answer-sheet'
 import { APP_ID, BACKUP_TABLE_KEYS, SCHEMA_VERSION, type BackupData, type BackupFile } from '@/schemas/backup'
 
-/** 导出:全表 → 备份对象。AI 配置的 apiKey 被抹除(隐私)。 */
+/** 导出:全表 → 备份对象。AI 配置的 apiKey 被抹除(隐私);答案页图片 Blob 不进备份。 */
 export async function buildBackup(): Promise<BackupFile> {
   const [
     passages,
@@ -17,6 +18,7 @@ export async function buildBackup(): Promise<BackupFile> {
     notes,
     dictationRecords,
     wordLinks,
+    answerSheets,
     studySessions,
     aiConversations,
     settings,
@@ -32,6 +34,7 @@ export async function buildBackup(): Promise<BackupFile> {
     db.notes.toArray(),
     db.dictationRecords.toArray(),
     db.wordLinks.toArray(),
+    db.answerSheets.toArray(),
     db.studySessions.toArray(),
     db.aiConversations.toArray(),
     db.settings.toArray(),
@@ -58,6 +61,8 @@ export async function buildBackup(): Promise<BackupFile> {
       notes,
       dictationRecords,
       wordLinks,
+      // 结构性答案进备份;页图片 Blob 剥离(与试卷页口径一致)
+      answerSheets: answerSheets.map(answerSheetForBackup),
       studySessions,
       aiConversations,
       settings: safeSettings,
@@ -241,6 +246,7 @@ export async function applyBackup(
     notes: db.notes,
     dictationRecords: db.dictationRecords,
     wordLinks: db.wordLinks,
+    answerSheets: db.answerSheets,
     studySessions: db.studySessions,
     aiConversations: db.aiConversations,
     settings: db.settings,
@@ -287,6 +293,7 @@ export async function clearLearningData(): Promise<void> {
       db.notes,
       db.dictationRecords,
       db.wordLinks,
+      db.answerSheets,
       db.examPapers,
       db.scanBatches,
       db.studySessions,
@@ -302,6 +309,7 @@ export async function clearLearningData(): Promise<void> {
       db.notes.clear(),
       db.dictationRecords.clear(),
       db.wordLinks.clear(),
+      db.answerSheets.clear(),
       db.examPapers.clear(),
       db.scanBatches.clear(),
       db.studySessions.clear(),

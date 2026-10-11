@@ -311,3 +311,184 @@
     margin-left: 0;
   }
 }
+
+/* ————— M28:试卷答案库 ————— */
+.answers-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+.answers-filter-label {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+}
+
+.answers-list {
+  display: flex;
+  flex-direction: column;
+}
+.answers-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+.answers-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+.answers-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  /* 标题不参与收缩,否则窄屏时被挤成竖排单字 */
+  flex: none;
+  white-space: nowrap;
+}
+.answers-default-mark {
+  font-size: 12px;
+  color: var(--walnut-deep);
+}
+.answers-leader {
+  flex: 1;
+  border-bottom: 1px dotted var(--hairline-strong);
+  transform: translateY(-4px);
+  min-width: 24px;
+}
+.answers-meta {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.answers-tag {
+  font-size: 11.5px;
+  color: var(--walnut-deep);
+  border: 1px solid var(--walnut);
+  border-radius: 999px;
+  padding: 1px 10px;
+}
+.answers-source {
+  color: var(--ink-tertiary);
+}
+.answers-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 解析预览(导入页) */
+.answers-parsed {
+  margin-top: 20px;
+  padding: 14px 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+.answers-parsed-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.answers-parsed-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.answers-parsed-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 12.5px;
+}
+.answers-parsed-chip b {
+  color: var(--walnut-deep);
+  font-weight: 600;
+}
+
+/* 详情页 */
+.answers-title-input {
+  flex: 1;
+  min-width: 160px;
+}
+.answers-items {
+  margin-top: 20px;
+  padding: 16px 18px;
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+.answers-items-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.answers-items-label {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.answers-count {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+.answers-item-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.answers-item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.answers-item-num {
+  width: 72px;
+  flex: none;
+}
+.answers-item-kind {
+  font-size: 11.5px;
+  color: var(--ink-tertiary);
+  min-width: 34px;
+}
+.answers-items-hint {
+  margin: 10px 0 0 !important;
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .answers-ops {
+    width: 100%;
+  }
+}

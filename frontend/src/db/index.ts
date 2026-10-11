@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import type {
   AiCacheEntry,
   AiConversation,
+  AnswerSheet,
   DictationRecord,
   Essay,
   EssayReview,
@@ -49,6 +50,7 @@ export const db = new Dexie('SmartEnglishPrep') as Dexie & {
   scanBatches: EntityTable<ScanBatch, 'id'>
   aiCache: EntityTable<AiCacheEntry, 'keyHash'>
   searchResults: EntityTable<SearchRecord, 'id'>
+  answerSheets: EntityTable<AnswerSheet, 'id'>
 }
 
 db.version(1).stores({
@@ -229,6 +231,32 @@ db.version(9).stores({
   scanBatches: 'id, userId, createdAt',
   aiCache: 'keyHash, kind, createdAt',
   searchResults: 'id, userId, source, createdAt',
+})
+
+// v10:试卷答案库(M28:答案卷 + 结构化答案条目;页图片 Blob 仅存本地)
+db.version(10).stores({
+  passages: 'id, module, level, createdAt',
+  questions: 'id, passageId, type',
+  topics: 'id, examType, category',
+  translationTopics: 'id',
+  essays: 'id, userId, topicId, createdAt',
+  essayReviews: 'id, essayId, createdAt',
+  practiceRecords: 'id, userId, questionId, passageId, module, isCorrect, createdAt',
+  wrongQuestions: 'id, recordId, questionId, nextReviewAt, resolved',
+  translationExercises: 'id, userId, createdAt',
+  notes: 'id, userId, word, createdAt, updatedAt, nextReviewAt, starred, deletedAt',
+  studySessions: 'id, userId, module, startAt',
+  aiConversations: 'id, userId, roleMode, updatedAt',
+  settings: 'key',
+  listeningMaterials: 'id, userId, createdAt',
+  dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+  importJobs: 'id, userId, kind, createdAt, status',
+  wordLinks: 'id, userId, fromWord, toWord, relation, source',
+  examPapers: 'id, userId, examType, createdAt',
+  scanBatches: 'id, userId, createdAt',
+  aiCache: 'keyHash, kind, createdAt',
+  searchResults: 'id, userId, source, createdAt',
+  answerSheets: 'id, userId, paperId, examType, createdAt',
 })
 
 /** 单用户模式下的固定 user_id,为多用户扩展预留。 */

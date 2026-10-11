@@ -31,6 +31,7 @@ const WRITABLE_TABLES = [
   'wordLinks',
   'examPapers',
   'scanBatches',
+  'answerSheets',
   'listeningMaterials',
   'aiConversations',
   'settings',
