@@ -162,11 +162,13 @@
       "chooseAudio": "Choose audio file",
       "needAudio": "Choose an audio file first",
       "needTitle": "Give the material a title",
-      "needSubtitle": "Paste subtitles (SRT or one sentence per line)",
-      "subtitleHint": "Subtitles accept SRT, or plain text with one sentence per line (pin each sentence's start while playing). Audio stays on this device and is never uploaded.",
+      "needSubtitle": "Could not parse subtitles — check the SRT or plain-text format",
+      "subtitleHint": "Subtitles accept SRT, or plain text with one sentence per line (pin starts while playing). You can also leave it empty — save, then auto-transcribe on the intensive page (on-device). Audio stays on this device and is never uploaded.",
       "subtitlePlaceholder": "1\n00:00:01,000 --> 00:00:04,000 Hello and welcome…\n00:00:04,500 --> 00:00:08,000 Today we begin with…\nor one sentence per line",
       "save": "Save material",
-      "saved": "Material saved"
+      "saveAndRecognize": "Save & auto-transcribe",
+      "saved": "Material saved",
+      "savedNoSubtitle": "Saved — opening transcription…"
     },
     "work": {
       "back": "Materials",
@@ -616,6 +618,51 @@
     "empty": "No words in this pool yet — add a few in the notebook, or pick another pool.",
     "needAnswer": "Type what you hear first"
   },
+  "asr": {
+    "recognize": "Auto-transcribe",
+    "rerun": "Re-transcribe",
+    "rerunConfirm": "Re-transcription overwrites the current subtitles (including pinned starts). Continue?",
+    "cancel": "Cancel",
+    "ok": "OK",
+    "stage": {
+      "decode": "Decoding audio…",
+      "download": "Downloading model {{pct}}%",
+      "infer": "Transcribing {{pct}}%",
+      "cloud": "Uploading & transcribing…"
+    },
+    "engineLocal": "On-device · whisper-{{model}} (first download {{size}})",
+    "engineCloud": "Cloud · {{model}} (audio will be uploaded)",
+    "empty": {
+      "title": "No subtitles yet for this audio",
+      "desc": "Transcribe on this device (offline after the first model download; audio never leaves it). You can also go back to Listening and paste SRT subtitles."
+    },
+    "noAudio": {
+      "title": "This material has text only, no audio",
+      "desc": "Auto-transcription needs an audio file; import a material with audio on the Listening page."
+    },
+    "meta": "Auto-transcribed · {{model}} · {{sec}}s · {{at}}",
+    "manualHint": "Subtitles were imported manually; auto-transcribe for real timelines",
+    "done": "Transcribed: {{n}} cues ({{sec}}s)",
+    "cancelled": "Transcription cancelled",
+    "words": "Send text to wordbook",
+    "wordsDone": "Imported {{created}} words ({{skipped}} already existed)",
+    "wordsNone": "No new words to import",
+    "wordsLabel": "Listening subtitles · {{title}}",
+    "mirrorRetry": "Retry via mirror",
+    "fail": {
+      "no-audio": "This material has no audio file to transcribe.",
+      "decode-failed": "Audio decoding failed: unsupported format or corrupted file.",
+      "download-failed": "Model download failed: check your network and retry, or switch to the mirror source.",
+      "infer-failed": "Transcription failed: retry, or use the smaller tiny model.",
+      "no-config": "No AI service configured, so cloud transcription is unavailable; set it up in Settings.",
+      "cloud-failed": "Cloud transcription request failed: check AI config, model name and network.",
+      "cloud-no-segments": "The provider returned no segment timestamps (verbose_json may be unsupported); use on-device transcription instead."
+    },
+    "cloud": {
+      "confirmTitle": "Cloud transcription uploads audio",
+      "confirmBody": "The audio \"{{name}}\" will be uploaded to your configured AI service: {{baseUrl}}. It is used for this transcription only and not stored elsewhere."
+    }
+  },
   "speech": {
     "fail": {
       "unsupported": "This browser or WebView does not support speech synthesis — enable online TTS in Settings.",
@@ -678,6 +725,23 @@
       "onlineTestOk": "Online TTS works",
       "onlineTestFail": "Online TTS unavailable — check AI config, model name and network",
       "notConfigured": "No AI service configured yet — set it up in the AI Service card above"
+    },
+    "asr": {
+      "title": "Listening transcription (ASR)",
+      "hint": "On-device transcription is on by default: audio never leaves the device; the model is downloaded once and then works offline. Cloud transcription is an optional channel, off by default; when enabled, the chosen audio is uploaded to your configured AI provider.",
+      "localModel": "On-device model",
+      "modelTiny": "tiny · {{size}} · faster",
+      "modelBase": "base · {{size}} · more accurate",
+      "source": "Model download source",
+      "sourceOfficial": "Official (huggingface.co)",
+      "sourceMirror": "Mirror (hf-mirror.com)",
+      "sourceHint": "Switch to the mirror only if the official source is unreachable (never switched silently).",
+      "cloud": "Cloud transcription",
+      "cloudHint": "When enabled, you can pick the cloud engine for a transcription (audio is uploaded).",
+      "engine": "Engine",
+      "engineLocal": "On-device",
+      "engineCloud": "Cloud",
+      "cloudModel": "Cloud model"
     },
     "resetFab": "Reset tutor bubble position",
     "resetFabHint": "The bubble can be dragged to either screen edge and moves aside when it covers buttons; this restores the default bottom-right spot.",

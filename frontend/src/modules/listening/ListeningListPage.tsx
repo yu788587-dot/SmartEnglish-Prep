@@ -48,15 +48,21 @@ export default function ListeningListPage() {
       message.warning(t('listening.import.needTitle'))
       return
     }
-    const cues = parseSubtitleInput(subtitleText)
-    if (!cues) {
-      message.warning(t('listening.import.needSubtitle'))
-      return
+    // M26:字幕可留空 —— 保存后在工作页一键自动识别(本地离线)
+    let cues: ListeningCue[] = []
+    if (subtitleText.trim()) {
+      const parsed = parseSubtitleInput(subtitleText)
+      if (!parsed) {
+        message.warning(t('listening.import.needSubtitle'))
+        return
+      }
+      cues = parsed
     }
     setSaving(true)
     try {
+      const id = newId()
       await db.listeningMaterials.put({
-        id: newId(),
+        id,
         userId: LOCAL_USER_ID,
         title: title.trim(),
         audioName: audioFile.name,
@@ -68,7 +74,12 @@ export default function ListeningListPage() {
       setTitle('')
       setSubtitleText('')
       setAudioFile(null)
-      message.success(t('listening.import.saved'))
+      if (cues.length === 0) {
+        message.success(t('listening.import.savedNoSubtitle'))
+        navigate(`/listening/work/${id}`)
+      } else {
+        message.success(t('listening.import.saved'))
+      }
     } finally {
       setSaving(false)
     }
@@ -124,7 +135,7 @@ export default function ListeningListPage() {
           onClick={() => void save()}
           style={{ marginTop: 12 }}
         >
-          {t('listening.import.save')}
+          {subtitleText.trim() ? t('listening.import.save') : t('listening.import.saveAndRecognize')}
         </Button>
       </div>
 

@@ -16,6 +16,13 @@ import {
 } from '@/utils/online-tts'
 import { resetFabPosition } from '@/utils/fab-position'
 import {
+  ASR_LOCAL_MODEL_SIZES,
+  DEFAULT_ASR_PREFS,
+  loadAsrPrefs,
+  saveAsrPrefs,
+  type AsrPrefs,
+} from '@/utils/asr-prefs'
+import {
   CONTEXT_MAX,
   CONTEXT_MIN,
   clampContextTokens,
@@ -46,10 +53,14 @@ export default function SettingsPage() {
   const [probe, setProbe] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle')
   const [onlineProbe, setOnlineProbe] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle')
 
+  // M26:听力识别(ASR)偏好
+  const [asrPrefs, setAsrPrefs] = useState<AsrPrefs>(DEFAULT_ASR_PREFS)
+
   useEffect(() => {
     void loadTutorPrefs().then((p) => setContextTokens(p.maxContextTokens))
     void loadVoices().then((v) => setEnglishVoices(listEnglishVoices(v)))
     void loadSpeechPrefs().then(setSpeechPrefs)
+    void loadAsrPrefs().then(setAsrPrefs)
   }, [])
 
   /** 系统语音试听:在用户手势内调用,结果作为自检证据 */
@@ -68,6 +79,19 @@ export default function SettingsPage() {
     setSpeechPrefs(next)
     await saveSpeechPrefs(next)
     message.success(t('settings.saved'))
+  }
+
+  const saveAsr = async (next: AsrPrefs) => {
+    setAsrPrefs(next)
+    await saveAsrPrefs(next)
+    message.success(t('settings.saved'))
+  }
+
+  /** 云端模型名输入:逐字符落库但不弹提示,避免刷屏 */
+  const updateAsrCloudModel = (value: string) => {
+    const next = { ...asrPrefs, cloudModel: value }
+    setAsrPrefs(next)
+    void saveAsrPrefs(next)
   }
 
   /** 在线发音连通性测试(只验端点可用,不外发测试之外的任何内容) */
@@ -310,6 +334,82 @@ export default function SettingsPage() {
             <Typography.Text type="warning">{t('settings.speech.onlineTestFail')}</Typography.Text>
           )}
         </div>
+      </Card>
+
+      <Card title={t('settings.asr.title')} style={{ marginBottom: 16 }}>
+        <Typography.Paragraph type="secondary">{t('settings.asr.hint')}</Typography.Paragraph>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.asr.localModel')}</span>
+          <Select
+            size="small"
+            value={asrPrefs.localModel}
+            onChange={(v) => void saveAsr({ ...asrPrefs, localModel: v })}
+            style={{ width: 220 }}
+            options={[
+              { value: 'tiny', label: t('settings.asr.modelTiny', { size: ASR_LOCAL_MODEL_SIZES.tiny }) },
+              { value: 'base', label: t('settings.asr.modelBase', { size: ASR_LOCAL_MODEL_SIZES.base }) },
+            ]}
+          />
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.asr.source')}</span>
+          <Select
+            size="small"
+            value={asrPrefs.modelSource}
+            onChange={(v) => void saveAsr({ ...asrPrefs, modelSource: v })}
+            style={{ width: 220 }}
+            options={[
+              { value: 'official', label: t('settings.asr.sourceOfficial') },
+              { value: 'mirror', label: t('settings.asr.sourceMirror') },
+            ]}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('settings.asr.sourceHint')}
+          </Typography.Text>
+        </div>
+
+        <Divider style={{ margin: '12px 0' }} />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.asr.cloud')}</span>
+          <Switch
+            checked={asrPrefs.cloudEnabled}
+            onChange={(v) =>
+              void saveAsr({ ...asrPrefs, cloudEnabled: v, engine: v ? asrPrefs.engine : 'local' })
+            }
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('settings.asr.cloudHint')}
+          </Typography.Text>
+        </div>
+
+        {asrPrefs.cloudEnabled && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ minWidth: 92, fontSize: 14 }}>{t('settings.asr.engine')}</span>
+            <Radio.Group
+              size="small"
+              value={asrPrefs.engine}
+              onChange={(e) => void saveAsr({ ...asrPrefs, engine: e.target.value as AsrPrefs['engine'] })}
+              options={[
+                { value: 'local', label: t('settings.asr.engineLocal') },
+                { value: 'cloud', label: t('settings.asr.engineCloud') },
+              ]}
+            />
+            {asrPrefs.engine === 'cloud' && (
+              <>
+                <span style={{ fontSize: 14 }}>{t('settings.asr.cloudModel')}</span>
+                <Input
+                  size="small"
+                  value={asrPrefs.cloudModel}
+                  onChange={(e) => updateAsrCloudModel(e.target.value)}
+                  style={{ width: 160 }}
+                />
+              </>
+            )}
+          </div>
+        )}
       </Card>
 
       <Card title={t('settings.general')}>

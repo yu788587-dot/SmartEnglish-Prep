@@ -1,16 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, Popover, Select, Slider, Spin, Typography } from 'antd'
+import {
+  Alert,
+  Button,
+  Modal,
+  Popconfirm,
+  Popover,
+  Progress,
+  Select,
+  Slider,
+  Spin,
+  Typography,
+  message,
+} from 'antd'
 import {
   ArrowLeftOutlined,
+  BookOutlined,
   CaretRightOutlined,
+  CloseOutlined,
   ExpandOutlined,
   PauseOutlined,
   SettingOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
+import type { ListeningMaterial } from '@/db/types'
+import { loadAiConfig } from '@/api/ai-client'
+import { requestTranscription, TranscriptionError } from '@/api/transcription'
+import {
+  ASR_LOCAL_MODEL_SIZES,
+  DEFAULT_ASR_PREFS,
+  loadAsrPrefs,
+  saveAsrPrefs,
+  type AsrPrefs,
+} from '@/utils/asr-prefs'
+import { toCues } from '@/utils/asr/postprocess'
+import { buildCuesWordWrites } from '@/utils/listening-import'
+import { runImport } from '@/utils/import-job'
 import {
   type ListeningPrefs,
   clampFontSize,
@@ -66,6 +94,19 @@ export default function ListeningWorkPage() {
       setPrefs(p)
       setImmersive(p.immersive)
     })
+  }, [])
+
+  // M26:ASR 偏好与运行状态
+  const [asrPrefs, setAsrPrefs] = useState<AsrPrefs>(DEFAULT_ASR_PREFS)
+  const [asrRun, setAsrRun] = useState<{ stage: string; pct: number | null; detail?: string } | null>(
+    null,
+  )
+  const [asrError, setAsrError] = useState<string | null>(null)
+  const [wordsBusy, setWordsBusy] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    void loadAsrPrefs().then(setAsrPrefs)
   }, [])
 
   // 偏好变更后防抖存盘(0.6s)
@@ -174,6 +215,181 @@ export default function ListeningWorkPage() {
   function pinStart(index: number) {
     setCueStarts((prev) => ({ ...prev, [index]: time }))
   }
+
+  /* ————— M26:ASR 自动识别 ————— */
+
+  const hasAudio = (material?.audioBlob?.size ?? 0) > 0
+
+  /** 识别结果落库:cues + ASR 元数据(本地识别顺带回填 durationS) */
+  async function persistAsr(
+    cues: ListeningMaterial['cues'],
+    meta: NonNullable<ListeningMaterial['asr']>,
+    durationS?: number,
+  ) {
+    await db.listeningMaterials.update(id, {
+      cues,
+      asr: meta,
+      ...(durationS !== undefined && durationS > 0 ? { durationS } : {}),
+    })
+  }
+
+  /** 本地离线识别(动态 import,只有走这条路时才加载 transformers.js) */
+  async function runLocalRecognize(prefs: AsrPrefs) {
+    if (!material || !hasAudio) return
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+    setAsrError(null)
+    setAsrRun({ stage: 'decode', pct: 0 })
+    const started = Date.now()
+    try {
+      const mod = await import('@/utils/asr/recognize')
+      const result = await mod.recognizeLocally(material.audioBlob, {
+        model: prefs.localModel,
+        source: prefs.modelSource,
+        signal: ctrl.signal,
+        onProgress: (p) => setAsrRun({ stage: p.stage, pct: p.pct, detail: p.detail }),
+      })
+      const elapsed = Date.now() - started
+      await persistAsr(
+        result.cues,
+        {
+          engine: 'local',
+          model: result.modelId,
+          recognizedAt: new Date().toISOString(),
+          durationMs: elapsed,
+        },
+        result.durationS,
+      )
+      message.success(t('asr.done', { n: result.cues.length, sec: (elapsed / 1000).toFixed(1) }))
+    } catch (err) {
+      const code =
+        err instanceof Error && err.name === 'AsrError'
+          ? String((err as { code?: unknown }).code ?? 'infer-failed')
+          : 'infer-failed'
+      if (code === 'cancelled') message.info(t('asr.cancelled'))
+      else setAsrError(code)
+    } finally {
+      abortRef.current = null
+      setAsrRun(null)
+    }
+  }
+
+  /** 云端识别(默认关;每次外发前弹确认,明示目标 baseUrl) */
+  async function runCloudRecognize(prefs: AsrPrefs) {
+    if (!material || !hasAudio) return
+    const config = await loadAiConfig().catch(() => null)
+    if (!config) {
+      setAsrError('no-config')
+      return
+    }
+    const confirmed = await new Promise<boolean>((resolve) => {
+      Modal.confirm({
+        title: t('asr.cloud.confirmTitle'),
+        content: t('asr.cloud.confirmBody', {
+          name: material.audioName || material.title,
+          baseUrl: config.baseUrl,
+        }),
+        okText: t('asr.ok'),
+        cancelText: t('asr.cancel'),
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      })
+    })
+    if (!confirmed) return
+
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+    setAsrError(null)
+    setAsrRun({ stage: 'cloud', pct: null })
+    const started = Date.now()
+    try {
+      const { segments } = await requestTranscription(config, material.audioBlob, {
+        model: prefs.cloudModel,
+        fileName: material.audioName,
+        signal: ctrl.signal,
+      })
+      const cues = toCues(segments, material.durationS)
+      const elapsed = Date.now() - started
+      await persistAsr(cues, {
+        engine: 'cloud',
+        model: prefs.cloudModel,
+        recognizedAt: new Date().toISOString(),
+        durationMs: elapsed,
+      })
+      message.success(t('asr.done', { n: cues.length, sec: (elapsed / 1000).toFixed(1) }))
+    } catch (err) {
+      if (ctrl.signal.aborted) message.info(t('asr.cancelled'))
+      else if (err instanceof TranscriptionError)
+        setAsrError(err.code === 'no-segments' ? 'cloud-no-segments' : 'cloud-failed')
+      else setAsrError('cloud-failed')
+    } finally {
+      abortRef.current = null
+      setAsrRun(null)
+    }
+  }
+
+  function startRecognize() {
+    if (asrPrefs.engine === 'cloud' && asrPrefs.cloudEnabled) void runCloudRecognize(asrPrefs)
+    else void runLocalRecognize(asrPrefs)
+  }
+
+  function cancelRecognize() {
+    abortRef.current?.abort()
+  }
+
+  /** 官方源不可达时:显式切镜像并重试(不做静默切换) */
+  async function switchMirrorAndRetry() {
+    const next: AsrPrefs = { ...asrPrefs, modelSource: 'mirror' }
+    setAsrPrefs(next)
+    await saveAsrPrefs(next)
+    await runLocalRecognize(next)
+  }
+
+  /** 识别文本一键入单词本(复用扫描词条提取;走导入作业统一撤销框架) */
+  async function importWords() {
+    if (!material || material.cues.length === 0) return
+    setWordsBusy(true)
+    try {
+      const existing = await db.notes.toArray()
+      const { writes, skipped, created } = buildCuesWordWrites(
+        material.cues,
+        existing.map((n) => ({ word: n.word })),
+        new Date().toISOString(),
+      )
+      if (writes.length === 0) {
+        message.info(t('asr.wordsNone'))
+        return
+      }
+      await runImport({
+        kind: 'words',
+        label: t('asr.wordsLabel', { title: material.title }),
+        writes,
+      })
+      message.success(t('asr.wordsDone', { created, skipped }))
+      message.info(t('scan.undoHint', { seconds: 1800 }))
+    } finally {
+      setWordsBusy(false)
+    }
+  }
+
+  function asrStageText(run: { stage: string; pct: number | null; detail?: string }): string {
+    const pct = Math.round(run.pct ?? 0)
+    if (run.stage === 'decode') return t('asr.stage.decode')
+    if (run.stage === 'cloud') return t('asr.stage.cloud')
+    if (run.stage === 'download') {
+      const base = t('asr.stage.download', { pct })
+      return run.detail ? `${base} · ${run.detail}` : base
+    }
+    return t('asr.stage.infer', { pct })
+  }
+
+  const asrEngineLine =
+    asrPrefs.engine === 'cloud' && asrPrefs.cloudEnabled
+      ? t('asr.engineCloud', { model: asrPrefs.cloudModel })
+      : t('asr.engineLocal', {
+          model: asrPrefs.localModel,
+          size: ASR_LOCAL_MODEL_SIZES[asrPrefs.localModel],
+        })
 
   function onTimeUpdate() {
     const audio = audioRef.current
@@ -456,6 +672,92 @@ export default function ListeningWorkPage() {
           </>
         ) : (
           <p className="listen-now-hint">{t('listening.work.pressPlay')}</p>
+        )}
+      </div>
+
+      {/* M26:ASR 自动识别条 */}
+      <div className="listen-asr-bar">
+        {asrRun ? (
+          <div className="listen-asr-run">
+            {asrRun.pct === null ? (
+              <Spin size="small" />
+            ) : (
+              <Progress percent={Math.round(asrRun.pct)} size="small" status="active" />
+            )}
+            <span className="listen-asr-stage">{asrStageText(asrRun)}</span>
+            <Button size="small" icon={<CloseOutlined />} onClick={cancelRecognize}>
+              {t('asr.cancel')}
+            </Button>
+          </div>
+        ) : cues.length === 0 ? (
+          <div className="listen-asr-empty">
+            <div className="listen-asr-empty-title">
+              {t(hasAudio ? 'asr.empty.title' : 'asr.noAudio.title')}
+            </div>
+            <Typography.Text type="secondary">
+              {t(hasAudio ? 'asr.empty.desc' : 'asr.noAudio.desc')}
+            </Typography.Text>
+            {hasAudio && (
+              <div className="listen-asr-actions">
+                <Button type="primary" icon={<ThunderboltOutlined />} onClick={startRecognize}>
+                  {t('asr.recognize')}
+                </Button>
+                <Typography.Text type="secondary" className="listen-asr-hint">
+                  {asrEngineLine}
+                </Typography.Text>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="listen-asr-row">
+            <span className="listen-asr-meta">
+              {material.asr
+                ? t('asr.meta', {
+                    model: material.asr.model.split('/').pop() ?? material.asr.model,
+                    sec: (material.asr.durationMs / 1000).toFixed(1),
+                    at: new Date(material.asr.recognizedAt).toLocaleString(),
+                  })
+                : t('asr.manualHint')}
+            </span>
+            <span className="listen-asr-spacer" />
+            {hasAudio && (
+              <>
+                <Popconfirm
+                  title={t('asr.rerunConfirm')}
+                  okText={t('asr.ok')}
+                  cancelText={t('asr.cancel')}
+                  onConfirm={startRecognize}
+                >
+                  <Button size="small" icon={<ThunderboltOutlined />}>
+                    {t('asr.rerun')}
+                  </Button>
+                </Popconfirm>
+                <Button
+                  size="small"
+                  icon={<BookOutlined />}
+                  loading={wordsBusy}
+                  onClick={() => void importWords()}
+                >
+                  {t('asr.words')}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        {!asrRun && asrError && (
+          <Alert
+            className="listen-asr-alert"
+            type="warning"
+            showIcon
+            message={t(`asr.fail.${asrError}`)}
+            action={
+              asrError === 'download-failed' && asrPrefs.modelSource === 'official' ? (
+                <Button size="small" onClick={() => void switchMirrorAndRetry()}>
+                  {t('asr.mirrorRetry')}
+                </Button>
+              ) : undefined
+            }
+          />
         )}
       </div>
 

@@ -162,11 +162,13 @@
       "chooseAudio": "选择音频文件",
       "needAudio": "请先选择音频文件",
       "needTitle": "请填写材料标题",
-      "needSubtitle": "请粘贴字幕(SRT 或每行一句的文本)",
-      "subtitleHint": "字幕支持 SRT 格式,或每行一句的纯文本(文本行可用“钉起点”在播放中标注起点)。音频仅保存在本机,不会上传。",
+      "needSubtitle": "字幕格式无法解析:请检查 SRT 或每行一句的文本",
+      "subtitleHint": "字幕支持 SRT,或每行一句的纯文本(可在播放中「钉起点」);也可以留空——保存后在精听页一键自动识别(本地离线)。音频仅保存在本机,不会上传。",
       "subtitlePlaceholder": "1\n00:00:01,000 --> 00:00:04,000 Hello and welcome…\n00:00:04,500 --> 00:00:08,000 Today we begin with…\n或每行一句文本",
       "save": "保存材料",
-      "saved": "材料已保存"
+      "saveAndRecognize": "保存并自动识别字幕",
+      "saved": "材料已保存",
+      "savedNoSubtitle": "已保存,正在打开识别…"
     },
     "work": {
       "back": "材料",
@@ -616,6 +618,51 @@
     "empty": "该范围内还没有单词——先去单词本加几个,或换个范围。",
     "needAnswer": "先写下你听到的拼写"
   },
+  "asr": {
+    "recognize": "自动识别字幕",
+    "rerun": "重新识别",
+    "rerunConfirm": "重新识别会用新结果覆盖当前字幕(含手工钉起点),继续?",
+    "cancel": "取消",
+    "ok": "确定",
+    "stage": {
+      "decode": "解析音频…",
+      "download": "下载模型 {{pct}}%",
+      "infer": "识别中 {{pct}}%",
+      "cloud": "上传并识别中…"
+    },
+    "engineLocal": "本地离线 · whisper-{{model}}(首次下载 {{size}})",
+    "engineCloud": "云端 · {{model}}(音频将上传)",
+    "empty": {
+      "title": "这段音频还没有字幕",
+      "desc": "可在本机浏览器内自动识别(本地离线,音频不出设备);首次需联网下载模型,之后断网可用。也可以回到「听力」页粘贴 SRT 字幕。"
+    },
+    "noAudio": {
+      "title": "该材料只有文字字幕,没有音频",
+      "desc": "没有音频文件时无法自动识别;可在「听力」页导入带音频的材料。"
+    },
+    "meta": "已自动识别 · {{model}} · 耗时 {{sec}}s · {{at}}",
+    "manualHint": "当前为手导入字幕;可一键自动识别以获得真实时间轴",
+    "done": "识别完成:{{n}} 句({{sec}}s)",
+    "cancelled": "已取消识别",
+    "words": "识别文本入单词本",
+    "wordsDone": "已导入 {{created}} 词(跳过 {{skipped}} 个已存在)",
+    "wordsNone": "没有可导入的新单词",
+    "wordsLabel": "听力字幕 · {{title}}",
+    "mirrorRetry": "切换镜像源重试",
+    "fail": {
+      "no-audio": "该材料没有音频文件,无法识别。",
+      "decode-failed": "音频解析失败:格式不受支持或文件损坏。",
+      "download-failed": "模型下载失败:请检查网络后重试,或切换镜像源。",
+      "infer-failed": "识别失败:可重试,或改用更小的 tiny 模型。",
+      "no-config": "尚未配置 AI 服务,无法使用云端识别;请先在设置页完成配置。",
+      "cloud-failed": "云端识别请求失败:请检查 AI 配置、模型名与网络。",
+      "cloud-no-segments": "云端未返回句级时间戳(服务商可能不支持 verbose_json),建议改用本地识别。"
+    },
+    "cloud": {
+      "confirmTitle": "云端识别将上传音频",
+      "confirmBody": "音频「{{name}}」将上传至你配置的 AI 服务:{{baseUrl}}。仅本次识别使用,不会保存到其他位置。"
+    }
+  },
   "speech": {
     "fail": {
       "unsupported": "当前浏览器或 WebView 不支持系统语音合成,可在设置页开启在线发音。",
@@ -678,6 +725,23 @@
       "onlineTestOk": "在线发音可用",
       "onlineTestFail": "在线发音不可用:请检查 AI 配置、模型名与网络",
       "notConfigured": "尚未配置 AI 服务:请先在上方「AI 服务配置」完成配置"
+    },
+    "asr": {
+      "title": "听力识别(ASR)",
+      "hint": "本地离线识别默认开启:音频不出设备,首次需联网下载模型(缓存后断网可用)。云端识别为可选通道,默认关;开启后识别会把所选音频上传至你配置的 AI 服务商。",
+      "localModel": "本地模型",
+      "modelTiny": "tiny · {{size}} · 更快",
+      "modelBase": "base · {{size}} · 更准",
+      "source": "模型下载源",
+      "sourceOfficial": "官方(huggingface.co)",
+      "sourceMirror": "镜像(hf-mirror.com)",
+      "sourceHint": "官方源不可达时可切换镜像(不会静默切换)。",
+      "cloud": "云端识别",
+      "cloudHint": "开启后,识别时可选择云端引擎(音频外发)。",
+      "engine": "识别引擎",
+      "engineLocal": "本地离线",
+      "engineCloud": "云端",
+      "cloudModel": "云端模型"
     },
     "resetFab": "重置 AI 助教浮标位置",
     "resetFabHint": "浮标可拖动吸附到屏幕两侧,遮挡页面按钮时自动让位;此处恢复默认右下角位置。",

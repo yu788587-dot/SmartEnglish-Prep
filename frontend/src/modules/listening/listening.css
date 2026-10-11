@@ -393,3 +393,63 @@
     justify-content: center;
   }
 }
+
+/* ————— M26:ASR 自动识别条 ————— */
+
+.listen-asr-bar {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.listen-asr-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.listen-asr-empty-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.listen-asr-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.listen-asr-hint {
+  font-size: 12.5px;
+}
+.listen-asr-run {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.listen-asr-run .ant-progress {
+  min-width: 220px;
+  max-width: 340px;
+  margin: 0;
+}
+.listen-asr-stage {
+  font-size: 13px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.listen-asr-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.listen-asr-meta {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+}
+.listen-asr-spacer {
+  flex: 1;
+}
+.listen-asr-alert {
+  margin-top: 8px;
+}

@@ -97,6 +97,14 @@ export interface ListeningMaterial {
   durationS: number | null
   cues: ListeningCue[]
   createdAt: string
+  /** M26:ASR 识别元数据;手工导入字幕的材料没有该字段 */
+  asr?: {
+    engine: 'local' | 'cloud'
+    /** 本地为 whisper 仓库名,云端为服务商模型名 */
+    model: string
+    recognizedAt: string
+    durationMs: number
+  }
 }
 
 export interface TranslationTopic {
