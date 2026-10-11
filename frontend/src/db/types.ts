@@ -70,6 +70,10 @@ export interface PracticeRecord {
   isCorrect: boolean
   durationS: number
   createdAt: string
+  /** M29:试卷判分的作答来源(题库练习无该字段);备份导入时会被 schema 剥离,不影响判分结果 */
+  gradedBy?: 'cloud' | 'manual' | 'auto'
+  /** M29:人工纠错前的识别原文(留痕) */
+  recognized?: string
 }
 
 export interface WrongQuestion {
@@ -255,6 +259,63 @@ export interface AnswerSheet {
   createdAt: string
   pages: PaperPage[]
   items: AnswerItem[]
+}
+
+// ——— M29:试卷手写作答(笔迹) ———
+
+/** 笔迹点:页面归一化坐标(0–1,页宽=1);p 为压感 0–1(pen 指针才有) */
+export interface InkPoint {
+  x: number
+  y: number
+  p?: number
+}
+
+export type InkTool = 'pen' | 'highlighter'
+
+export interface InkStroke {
+  id: string
+  tool: InkTool
+  color: string
+  /** 线宽(相对页宽归一化),渲染时 × 显示宽(px) */
+  width: number
+  points: InkPoint[]
+}
+
+/**
+ * 笔迹图层:按「试卷 × 页」分图层(layerKey = `page:{index}`)。
+ * 阅读视图是同一页面坐标系的视窗裁剪,不另存笔迹 —— 双视图共见、判分裁剪一致。
+ * 矢量数据仅存本地,不进 JSON 备份(锚在试卷页上,与 examPapers 同口径)。
+ */
+export interface InkLayer {
+  id: string
+  userId: string
+  paperId: string
+  layerKey: string
+  strokes: InkStroke[]
+  updatedAt: string
+}
+
+// ——— M29:试卷阅读篇目(本地版面分析自动裁剪 + 人工调整) ———
+
+/** 裁剪框:值域 0–1 的页面相对比例 */
+export interface SegmentBox {
+  page: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface ReadingSegment {
+  id: string
+  userId: string
+  paperId: string
+  /** 阅读顺序(1 起) */
+  seq: number
+  box: SegmentBox
+  /** 自动检测产出 / 人工新增或调整 */
+  source: 'auto' | 'manual'
+  createdAt: string
 }
 
 export interface StudySession {

@@ -67,7 +67,73 @@
   margin-left: auto;
 }
 
-/* ——— 整卷视图:transform 缩放 ——— */
+/* ——— M29:手写工具条 ——— */
+.papers-toolbar-ink {
+  padding: 8px 0;
+}
+.papers-ink-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.papers-ink-tools {
+  display: inline-flex;
+  gap: 6px;
+}
+.papers-ink-colors,
+.papers-ink-widths {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.papers-ink-color {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--hairline);
+  cursor: pointer;
+  padding: 0;
+}
+.papers-ink-color.is-active {
+  box-shadow: 0 0 0 2px var(--paper-raised), 0 0 0 4px var(--walnut);
+}
+.papers-ink-color:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.papers-ink-width {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+}
+.papers-ink-width span {
+  display: block;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+.papers-ink-width.is-active {
+  border-color: var(--walnut);
+  background: var(--wash);
+}
+.papers-ink-width:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.papers-ink-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* ——— 整卷视图:手势视窗(缩放/平移/笔迹共用同一变换) ——— */
 .papers-whole {
   display: flex;
   flex-direction: column;
@@ -80,23 +146,328 @@
   border-radius: 12px;
   padding: 20px 24px;
 }
-.papers-zoom-wrap {
-  overflow: auto;
+.papers-page-label {
+  font-size: 12px;
+  color: var(--ink-tertiary);
+  margin-bottom: 8px;
 }
-.papers-zoom-inner {
-  transform-origin: top center;
-  margin: 0 auto;
+.papers-zoom-hint {
+  font-size: 12px;
+  color: var(--ink-tertiary);
+  margin-left: auto;
 }
-.papers-zoom-inner img {
-  width: 100%;
-  height: auto;
+.papers-vp {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  border-radius: 8px;
+  background: var(--wash);
+}
+.papers-vp.is-ink {
+  cursor: crosshair;
+}
+.papers-vp.is-eraser {
+  cursor: cell;
+}
+.papers-vp-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.papers-vp-img {
   display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.papers-vp-text {
+  overflow: hidden;
+  background: var(--paper-raised);
+}
+.papers-vp-blocks {
+  padding: 4px 0;
+}
+.papers-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  touch-action: none;
 }
 .papers-whole-hint {
   display: block;
   text-align: center;
   font-size: 12.5px;
   margin-top: 8px;
+}
+
+/* ——— 阅读视图:篇章窗口(页面坐标系的裁剪视窗) ——— */
+.papers-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+.papers-reading-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.papers-reading-count {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-right: auto;
+}
+.papers-reading-add {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.papers-reading-empty {
+  padding: 36px 0;
+  text-align: center;
+}
+.papers-reading-hint {
+  display: block;
+  padding: 10px 0;
+}
+.papers-seg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.papers-seg-card {
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.papers-seg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.papers-seg-num {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--walnut);
+  min-width: 20px;
+}
+.papers-seg-page {
+  font-size: 12px;
+  color: var(--ink-tertiary);
+}
+.papers-seg-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.papers-seg-window {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--paper-raised);
+  touch-action: none;
+}
+.papers-seg-img {
+  position: absolute;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* ——— 裁剪矩形编辑器(篇目框 / 判分答题框共用) ——— */
+.papers-box-editor {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--paper-raised);
+  touch-action: none;
+  cursor: crosshair;
+  margin-top: 8px;
+}
+.papers-box-editor img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.papers-box-rect {
+  position: absolute;
+  border: 2px solid var(--walnut);
+  background: var(--selection);
+}
+.papers-box-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--paper-raised);
+  border: 2px solid var(--walnut);
+  border-radius: 3px;
+  transform: translate(-50%, -50%);
+}
+.papers-box-handle.is-nw {
+  left: 0;
+  top: 0;
+}
+.papers-box-handle.is-ne {
+  left: 100%;
+  top: 0;
+}
+.papers-box-handle.is-sw {
+  left: 0;
+  top: 100%;
+}
+.papers-box-handle.is-se {
+  left: 100%;
+  top: 100%;
+}
+.papers-box-page {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: 12px;
+}
+.papers-box-page-label {
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+}
+
+/* ——— M29:交卷判分面板 ——— */
+.papers-grade-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.papers-grade-count {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-right: auto;
+}
+.papers-grade-progress {
+  font-size: 12.5px;
+  color: var(--walnut);
+  font-variant-numeric: tabular-nums;
+}
+.papers-grade-settings {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.papers-grade-setting {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+.papers-grade-hint {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+.papers-grade-summary {
+  padding: 8px 12px;
+  background: var(--wash);
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+  margin: 10px 0 0;
+}
+.papers-grade-empty {
+  padding: 28px 0;
+  text-align: center;
+}
+.papers-grade-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 62vh;
+  overflow: auto;
+}
+.papers-grade-row {
+  display: grid;
+  grid-template-columns: 44px 128px minmax(70px, 1fr) minmax(160px, 1.4fr) 96px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.papers-grade-num {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--walnut);
+}
+.papers-grade-crop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.papers-grade-crop img {
+  width: 116px;
+  max-height: 140px;
+  object-fit: contain;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: #fff;
+  display: block;
+}
+.papers-grade-nobox {
+  font-size: 12px;
+  color: var(--ink-tertiary);
+}
+.papers-grade-standard {
+  font-size: 13.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.papers-grade-answer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.papers-grade-mark {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.papers-grade-preview {
+  font-size: 14px;
+}
+.papers-grade-preview.ok {
+  color: var(--verdict-correct);
+}
+.papers-grade-preview.bad {
+  color: var(--verdict-wrong);
+}
+@media (max-width: 720px) {
+  .papers-grade-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .papers-grade-crop img {
+    width: 96px;
+  }
+  .papers-grade-list {
+    max-height: none;
+  }
 }
 
 /* 整卷文本块 */

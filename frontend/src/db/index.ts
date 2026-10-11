@@ -8,10 +8,12 @@ import type {
   EssayReview,
   ExamPaper,
   ImportJob,
+  InkLayer,
   ListeningMaterial,
   Passage,
   PracticeRecord,
   Question,
+  ReadingSegment,
   SearchRecord,
   Setting,
   StudySession,
@@ -51,6 +53,8 @@ export const db = new Dexie('SmartEnglishPrep') as Dexie & {
   aiCache: EntityTable<AiCacheEntry, 'keyHash'>
   searchResults: EntityTable<SearchRecord, 'id'>
   answerSheets: EntityTable<AnswerSheet, 'id'>
+  inkLayers: EntityTable<InkLayer, 'id'>
+  readingSegments: EntityTable<ReadingSegment, 'id'>
 }
 
 db.version(1).stores({
@@ -257,6 +261,34 @@ db.version(10).stores({
   aiCache: 'keyHash, kind, createdAt',
   searchResults: 'id, userId, source, createdAt',
   answerSheets: 'id, userId, paperId, examType, createdAt',
+})
+
+// v11:试卷笔迹图层与阅读篇目(M29:手写作答 + 阅读裁剪;均为本地矢量/结构数据,不进 JSON 备份)
+db.version(11).stores({
+  passages: 'id, module, level, createdAt',
+  questions: 'id, passageId, type',
+  topics: 'id, examType, category',
+  translationTopics: 'id',
+  essays: 'id, userId, topicId, createdAt',
+  essayReviews: 'id, essayId, createdAt',
+  practiceRecords: 'id, userId, questionId, passageId, module, isCorrect, createdAt',
+  wrongQuestions: 'id, recordId, questionId, nextReviewAt, resolved',
+  translationExercises: 'id, userId, createdAt',
+  notes: 'id, userId, word, createdAt, updatedAt, nextReviewAt, starred, deletedAt',
+  studySessions: 'id, userId, module, startAt',
+  aiConversations: 'id, userId, roleMode, updatedAt',
+  settings: 'key',
+  listeningMaterials: 'id, userId, createdAt',
+  dictationRecords: 'id, userId, noteId, attemptId, isCorrect, createdAt',
+  importJobs: 'id, userId, kind, createdAt, status',
+  wordLinks: 'id, userId, fromWord, toWord, relation, source',
+  examPapers: 'id, userId, examType, createdAt',
+  scanBatches: 'id, userId, createdAt',
+  aiCache: 'keyHash, kind, createdAt',
+  searchResults: 'id, userId, source, createdAt',
+  answerSheets: 'id, userId, paperId, examType, createdAt',
+  inkLayers: 'id, userId, paperId, [paperId+layerKey]',
+  readingSegments: 'id, userId, paperId, seq',
 })
 
 /** 单用户模式下的固定 user_id,为多用户扩展预留。 */

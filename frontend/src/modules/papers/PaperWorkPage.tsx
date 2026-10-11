@@ -1,12 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, Input, Radio, Spin, Typography, message } from 'antd'
-import { ArrowLeftOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons'
+import { Button, Input, Popconfirm, Radio, Spin, Typography, message } from 'antd'
+import {
+  ArrowLeftOutlined,
+  CheckOutlined,
+  ClearOutlined,
+  CloseOutlined,
+  DragOutlined,
+  EditOutlined,
+  HighlightOutlined,
+  RedoOutlined,
+  UndoOutlined,
+} from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { db, LOCAL_USER_ID, newId } from '@/db'
 import type { PaperBlock, Question } from '@/db/types'
+import { INK_COLORS, INK_WIDTHS } from '@/utils/ink-geometry'
+import { getAnswerSheetForPaper } from '@/utils/answer-sheet'
 import PaperWholeView, { BlockView } from './PaperWholeView'
+import PaperReadingView from './PaperReadingView'
+import PaperGradingPanel from './PaperGradingPanel'
+import {
+  DEFAULT_INK_SETTINGS,
+  useInkLayers,
+  type InkSettings,
+  type InkToolChoice,
+} from './InkCanvas'
 import './papers.css'
 
 const TFNG_OPTIONS = ['TRUE', 'FALSE', 'NOT GIVEN'] as const
@@ -21,7 +41,7 @@ function isCorrectAnswer(q: Question, ans: string | undefined): boolean {
   return (ans ?? '').trim().toUpperCase() === q.answer.trim().toUpperCase()
 }
 
-type ViewMode = 'whole' | 'split'
+type ViewMode = 'whole' | 'read' | 'split'
 
 interface FlatBlock {
   page: number
@@ -57,6 +77,24 @@ export default function PaperWorkPage() {
   const [submitted, setSubmitted] = useState(false)
   const [attemptId, setAttemptId] = useState(() => newId())
   const [elapsed, setElapsed] = useState(0)
+  const [ink, setInk] = useState<InkSettings>(DEFAULT_INK_SETTINGS)
+  const inkLayers = useInkLayers(id)
+
+  const segments = useLiveQuery(
+    async () => {
+      const rows = await db.readingSegments.where('paperId').equals(id).toArray()
+      return rows.sort((a, b) => a.seq - b.seq)
+    },
+    [id],
+  )
+
+  const sheet = useLiveQuery(() => getAnswerSheetForPaper(id), [id])
+  const [gradingOpen, setGradingOpen] = useState(false)
+
+  const inkRevision = useMemo(() => {
+    if (!paper) return 0
+    return paper.pages.reduce((n, p) => n + inkLayers.getStrokes(p.index).length, 0)
+  }, [paper, inkLayers.getStrokes])
 
   const submittedRef = useRef(submitted)
   const elapsedRef = useRef(elapsed)
@@ -193,6 +231,20 @@ export default function PaperWorkPage() {
         </Button>
         <h1 className="papers-title">{paper.title}</h1>
         <span className="papers-timer">{formatTime(elapsed)}</span>
+        <Button
+          type="primary"
+          ghost
+          data-grade-open
+          onClick={() => {
+            if (!sheet || sheet.items.length === 0) {
+              message.warning(t('papers.grade.noSheet'))
+              return
+            }
+            setGradingOpen(true)
+          }}
+        >
+          {t('papers.grade.open')}
+        </Button>
         {hasQuestions &&
           (submitted ? (
             <Button onClick={retake}>{t('reading.session.retake')}</Button>
@@ -203,33 +255,73 @@ export default function PaperWorkPage() {
           ))}
       </header>
 
-      {hasQuestions && (
-        <div className="papers-toolbar">
-          <Radio.Group
-            value={view}
-            onChange={(e) => setView(e.target.value as ViewMode)}
-            optionType="button"
-            buttonStyle="solid"
-            options={[
-              { value: 'whole', label: t('papers.work.whole') },
-              { value: 'split', label: t('papers.work.split') },
-            ]}
-          />
+      <div className="papers-toolbar">
+        <Radio.Group
+          value={view === 'split' ? undefined : view}
+          onChange={(e) => setView(e.target.value as ViewMode)}
+          optionType="button"
+          buttonStyle="solid"
+          options={[
+            { value: 'whole', label: t('papers.work.whole') },
+            { value: 'read', label: t('papers.work.read') },
+          ]}
+        />
+        <Button
+          size="small"
+          type="text"
+          data-view-split
+          onClick={() => setView((v) => (v === 'split' ? 'whole' : 'split'))}
+        >
+          {view === 'split' ? t('papers.work.whole') : t('papers.work.split')}
+        </Button>
+        {hasQuestions && (
           <span className="papers-progress">
             {t('reading.session.answered')}{' '}
             <strong>
               {answeredCount}/{total}
             </strong>
           </span>
+        )}
+      </div>
+
+      {view !== 'split' && (
+        <div className="papers-toolbar papers-toolbar-ink">
+          <InkToolbar
+            settings={ink}
+            onChange={setInk}
+            undo={inkLayers.undo}
+            redo={inkLayers.redo}
+            canUndo={inkLayers.canUndo}
+            canRedo={inkLayers.canRedo}
+            hasInk={inkLayers.hasInk}
+            onClear={() => inkLayers.clearAll(paper.pages.length)}
+          />
         </div>
       )}
 
-      {view === 'whole' ? (
+      {view === 'whole' && (
         <PaperWholeView
           pages={paper.pages}
-          hint={hasQuestions ? t('papers.work.wholeHint') : undefined}
+          ink={{
+            settings: ink,
+            getStrokes: inkLayers.getStrokes,
+            onCommit: inkLayers.commit,
+          }}
         />
-      ) : (
+      )}
+
+      {view === 'read' && (
+        <PaperReadingView
+          paperId={id}
+          pages={paper.pages}
+          segments={segments ?? []}
+          ink={ink}
+          getStrokes={inkLayers.getStrokes}
+          onCommit={inkLayers.commit}
+        />
+      )}
+
+      {view === 'split' && (
         <div className="papers-split">
           <article className="papers-doc">
             {paper.sections.length > 0
@@ -293,6 +385,19 @@ export default function PaperWorkPage() {
           </aside>
         </div>
       )}
+
+      <PaperGradingPanel
+        open={gradingOpen}
+        paperId={id}
+        pages={paper.pages}
+        sheetId={sheet?.id}
+        attemptId={attemptId}
+        startedAt={startedAtIso}
+        elapsed={elapsed}
+        inkRevision={inkRevision}
+        getStrokes={inkLayers.getStrokes}
+        onClose={() => setGradingOpen(false)}
+      />
     </div>
   )
 }
@@ -373,5 +478,111 @@ function PaperQuestionItem({ q, index, value, submitted, onChange }: PaperQuesti
         </Typography.Paragraph>
       )}
     </li>
+  )
+}
+
+/* ————— M29:手写工具条(浏览/钢笔/荧光笔/橡皮 + 颜色/粗细/撤销重做/清空) ————— */
+
+const INK_TOOLS: { id: InkToolChoice; icon: ReactNode; label: string }[] = [
+  { id: 'browse', icon: <DragOutlined />, label: 'papers.ink.browse' },
+  { id: 'pen', icon: <EditOutlined />, label: 'papers.ink.pen' },
+  { id: 'highlighter', icon: <HighlightOutlined />, label: 'papers.ink.highlighter' },
+  { id: 'eraser', icon: <ClearOutlined />, label: 'papers.ink.eraser' },
+]
+
+interface InkToolbarProps {
+  settings: InkSettings
+  onChange: (s: InkSettings) => void
+  undo: () => void
+  redo: () => void
+  canUndo: boolean
+  canRedo: boolean
+  hasInk: boolean
+  onClear: () => void
+}
+
+function InkToolbar({
+  settings,
+  onChange,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+  hasInk,
+  onClear,
+}: InkToolbarProps) {
+  const { t } = useTranslation()
+  const colorEnabled = settings.tool === 'pen' || settings.tool === 'highlighter'
+  return (
+    <div className="papers-ink-toolbar" role="toolbar" aria-label={t('papers.ink.toolbar')}>
+      <div className="papers-ink-tools">
+        {INK_TOOLS.map((tool) => (
+          <Button
+            key={tool.id}
+            size="small"
+            type={settings.tool === tool.id ? 'primary' : 'default'}
+            icon={tool.icon}
+            data-ink-tool={tool.id}
+            onClick={() => onChange({ ...settings, tool: tool.id })}
+          >
+            {t(tool.label)}
+          </Button>
+        ))}
+      </div>
+      <div className="papers-ink-colors">
+        {INK_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className={`papers-ink-color${settings.color === c ? ' is-active' : ''}`}
+            style={{ background: c }}
+            disabled={!colorEnabled}
+            data-ink-color={c}
+            aria-label={`color ${c}`}
+            onClick={() => onChange({ ...settings, color: c })}
+          />
+        ))}
+      </div>
+      <div className="papers-ink-widths">
+        {INK_WIDTHS.map((w, i) => (
+          <button
+            key={w}
+            type="button"
+            className={`papers-ink-width${settings.width === w ? ' is-active' : ''}`}
+            disabled={settings.tool !== 'pen'}
+            data-ink-width={i + 1}
+            aria-label={`width ${i + 1}`}
+            onClick={() => onChange({ ...settings, width: w })}
+          >
+            <span style={{ width: 6 + i * 5, height: 6 + i * 5 }} />
+          </button>
+        ))}
+      </div>
+      <div className="papers-ink-actions">
+        <Button
+          size="small"
+          icon={<UndoOutlined />}
+          disabled={!canUndo}
+          data-ink-action="undo"
+          title={t('papers.ink.undo')}
+          aria-label={t('papers.ink.undo')}
+          onClick={undo}
+        />
+        <Button
+          size="small"
+          icon={<RedoOutlined />}
+          disabled={!canRedo}
+          data-ink-action="redo"
+          title={t('papers.ink.redo')}
+          aria-label={t('papers.ink.redo')}
+          onClick={redo}
+        />
+        <Popconfirm title={t('papers.ink.clearConfirm')} onConfirm={onClear}>
+          <Button size="small" danger icon={<ClearOutlined />} disabled={!hasInk} data-ink-action="clear">
+            {t('papers.ink.clear')}
+          </Button>
+        </Popconfirm>
+      </div>
+    </div>
   )
 }

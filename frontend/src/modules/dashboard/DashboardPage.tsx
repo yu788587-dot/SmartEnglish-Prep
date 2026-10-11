@@ -37,13 +37,20 @@ export default function DashboardPage() {
       const rows = await db.wrongQuestions.toArray()
       const questions = await db.questions.toArray()
       const records = await db.practiceRecords.toArray()
+      // M29:试卷判分的错题(questionId = 答案条目 id)通过答案库条目回填显示信息
+      const sheets = await db.answerSheets.toArray()
       const qById = new Map(questions.map((q) => [q.id, q]))
       const recById = new Map(records.map((r) => [r.id, r]))
+      const paperItemById = new Map<string, { number: string; answer: string }>()
+      for (const s of sheets) {
+        for (const it of s.items) paperItemById.set(it.id, { number: it.number, answer: it.answer })
+      }
       return rows
         .map((w) => ({
           ...w,
           question: qById.get(w.questionId),
           record: recById.get(w.recordId),
+          paperItem: paperItemById.get(w.questionId),
         }))
         .sort(
           (a, b) =>
@@ -115,11 +122,16 @@ export default function DashboardPage() {
     await db.wrongQuestions.update(id, { resolved: true })
   }
 
-  async function retryWrong(questionId: string, passageId: string) {
-    // 重刷 = 回到该文章精读页重新作答;同时销账本条
-    const wrong = (wrongs ?? []).find((w) => w.questionId === questionId && !w.resolved)
-    if (wrong) await db.wrongQuestions.update(wrong.id, { resolved: true })
-    navigate(`/reading/${passageId}`)
+  async function retryWrong(row: { id: string; question?: { passageId: string }; record?: { passageId: string } }) {
+    // 重刷 = 回到该题来源重新作答(题库阅读 / 试卷);同时销账本条
+    await db.wrongQuestions.update(row.id, { resolved: true })
+    const passageId = row.question?.passageId
+    if (passageId) {
+      navigate(`/reading/${passageId}`)
+      return
+    }
+    const paperId = row.record?.passageId
+    if (paperId) navigate(`/papers/${paperId}`)
   }
 
   return (
@@ -201,17 +213,20 @@ export default function DashboardPage() {
       {(wrongs ?? []).map((w) => (
         <div className={`wrong-row${w.resolved ? ' is-resolved' : ''}`} key={w.id}>
           <div className="wrong-main">
-            <span className="wrong-stem">{w.question?.stem ?? w.questionId}</span>
-            {!w.resolved && w.question && (
+            <span className="wrong-stem">
+              {w.question?.stem ??
+                (w.paperItem ? t('wrongbook.paperItem', { n: w.paperItem.number }) : w.questionId)}
+            </span>
+            {!w.resolved && (w.question || w.paperItem) && (
               <span className="wrong-answers">
                 <Typography.Text type="secondary">
                   {t('reading.session.yourAnswer')}:{' '}
                   {w.record?.userAnswer != null ? String(w.record.userAnswer) : '—'}
                 </Typography.Text>
                 <Typography.Text>
-                  {t('reading.session.correctAnswer')}: {w.question.answer}
+                  {t('reading.session.correctAnswer')}: {w.question?.answer ?? w.paperItem?.answer}
                 </Typography.Text>
-                {w.question.explanation && (
+                {w.question?.explanation && (
                   <Typography.Text type="secondary" className="wrong-explain">
                     {w.question.explanation}
                   </Typography.Text>
@@ -225,7 +240,7 @@ export default function DashboardPage() {
                 <Button
                   size="small"
                   icon={<RedoOutlined />}
-                  onClick={() => void retryWrong(w.questionId, w.question?.passageId ?? '')}
+                  onClick={() => void retryWrong(w)}
                 >
                   {t('wrongbook.retry')}
                 </Button>
