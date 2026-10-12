@@ -13,6 +13,9 @@ Local-first · Works in browser & on Android (APK) · Bring your own LLM key · 
 
 ---
 
+> **当前版本 / Current release:[v1.3.0](https://github.com/yu788587-dot/SmartEnglish-Prep/releases)**
+> 三界面分域(雅思 / CET-4 / CET-6)· 试卷答案库与手写自动判分 · 本地 Whisper 字幕识别 · 扫描 OCR 噪点/阴影强化(合成基准平均 CER 11.6% → 5.1%)。完整更新见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## ✨ Features / 功能
 
 | Module / 模块 | Description / 说明 |
@@ -22,11 +25,13 @@ Local-first · Works in browser & on Android (APK) · Bring your own LLM key · 
 | Data 数据管理 | 学习台账(正确率/写作均分/生词/时长 + 7 日条带)、错题本(重刷/销账);JSON 备份(带校验、事务写入)+ xlsx 报表导入导出;**最近导入 30 分钟内可整批撤销** |
 | Translation 翻译 | CET 风格中译英段落:AI 逐句偏差批注(误译/漏译/增译/语法/用词/语体)、润色全文、参考译文对照 |
 | Listening 听力 | 精听工整页:倍速 ×0.5–2、A/B 循环与句级循环、SRT/纯文本字幕、钉起点;**沉浸横屏模式**:滚动字幕轨道、逐词卡拉 OK 高亮、点句跳转,字号/字体/行距可调 |
+| **ASR 字幕识别** | 无字幕音频一键自动识别:**本地 Whisper 离线识别**(模型缓存后断网可用)+ 云端可选通道(默认关、外发前逐次确认);生成带时间戳字幕,复用逐词高亮与点句跳转;识别文本一键入单词本 |
 | Vocabulary 单词记录 | 生词本:一键存词 / 手动录入 / AI 补全;**详情页四页签**(释义/例句/衍生词/词组)、**A–Z 索引条**、衍生词关系(后缀规则 + AI 补全);SRS 熟悉度 0–5 档自动排复习 |
 | **Word Sky 词汇星空** | Three.js 关系星空图:大小=熟练度、亮度=复习次数、颜色=掌握状态;拖拽旋转、点击星点平滑飞入详情页 |
 | Dictation 单词听写 | 系统语音朗读单词,键盘拼写判分(忽略大小写与连字符);可选范围、题量、英音/美音、语速、朗读次数与提示强度;错词累计并联动 SRS 降档 |
-| **Scan 扫描 OCR** | 拍照 → 去阴影/纠偏/裁边 → 本地 OCR(tesseract.js,语言包下载后断网可用)→ 低置信校对 → 一键导入单词本/试卷/听力字幕,全程图片不出设备 |
-| **Papers 试卷整卷** | 整卷视图(扫描原件 transform 缩放)+ 切分视图(题型分组导航 + 判分旁注栏),答题状态互通;判分入错题本 |
+| **Scan 扫描 OCR** | 拍照 → 去阴影/降噪/纠偏/裁边 → 本地 OCR(tesseract.js,语言包下载后断网可用)→ 低置信校对 → 一键导入单词本/试卷/听力字幕,全程图片不出设备(噪点/阴影专项后合成基准平均 CER **5.1%**,见 [docs/ocr-bench.md](docs/ocr-bench.md)) |
+| **Papers 试卷判分** | 整卷手势视窗 + 切分视图;**答案库**(答案卷扫描/相册导入、题号区间自动展开、绑定/设默认);**手写笔迹层**(钢笔/荧光笔/橡皮/撤销,压感,双视图共见)+ 阅读篇目裁剪 + **自动判分**(云端多模态识别,默认关、每批明示外发;人工改判留痕;错题回刷) |
+| **Domains 三界面分域** | 雅思 / CET-4 / CET-6 三个独立界面域:侧边栏、各列表与 Dashboard 统计按域隔离,切域记忆上次选择;历史数据一键迁移,可回退 |
 | AI Tutor 助教 | 场景感知 + 内置/自定义角色;**上下文预算**(滑动窗口 + 本地摘要压缩,长对话更省 token)、**本地词库直答**、**Function calling 工具**(查词/统计/存词,写操作先出 diff 预览);Ollama / LM Studio 本地推理预设 |
 | **Search 在线搜索** | 站内检索始终可用;词典/网页源默认关闭、外发查询词界面明示,关闭外部源零请求;结果只存标题与摘要,一键导入可撤销 |
 | **深色主题 夜间书房** | 跟随系统/浅色/深色三态;全站纸墨色相反转,所有页面深浅双态无裸色 |
@@ -39,6 +44,13 @@ Local-first · Works in browser & on Android (APK) · Bring your own LLM key · 
 | ![AI lens](docs/screenshots/ai-lens.png) | ![Writing report](docs/screenshots/writing-report.png) |
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Translation](docs/screenshots/translation.png) |
 | ![Listening](docs/screenshots/listening.png) | ![AI tutor](docs/screenshots/tutor.png) |
+
+第三轮新增 / Added in v1.3.0:
+
+| | |
+| --- | --- |
+| ![ASR subtitle recognition](docs/screenshots/asr-result-5min.png) | ![Handwriting grading](docs/screenshots/m29-grade-panel.png) |
+| ![Answer library](docs/screenshots/m28-answer-list.png) | ![Word Sky · night](docs/screenshots/sky-after-night.png) |
 
 ## 📱 Android APK
 
@@ -105,7 +117,8 @@ uvicorn app.main:app --reload
 
 ## 📖 Project / 项目
 
-- 里程碑计划(M0–M8)与架构决策:[docs/执行计划.md](docs/执行计划.md)
+- 更新日志:[CHANGELOG.md](CHANGELOG.md)
+- 里程碑计划与架构决策:[docs/执行计划.md](docs/执行计划.md)
 - 产品事实:[PRODUCT.md](PRODUCT.md) · 设计系统:[DESIGN.md](DESIGN.md)
 
 ## ⚖️ License / 许可
