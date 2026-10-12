@@ -1,0 +1,28 @@
+{
+  "capturedAt": "2026-10-12",
+  "mode": "single(产品默认)",
+  "config": {
+    "lang": "eng+chi_sim",
+    "psm": "SINGLE_BLOCK(6)",
+    "dpi": "300",
+    "preserveSpaces": true,
+    "multiRoute": false,
+    "preprocess": "归一(短边≥1000/长边≤1800) + 去阴影(M31:最大值滤波去墨背景 + 2%–98% 分位拉伸含退化保护) + 噪点门控中值(M31:孤立脉冲判据,阈值 0.2%) + deskew(M31 实测为休眠,见 note) + 3% 留白裁边"
+  },
+  "note": "M31 验收（本地 dev server + 自动化 Chromium，合成 12 场景）。平均 CER 5.1% / WER 6.9% / 置信 94.2 / 总耗时 680ms。对照 M27 final：CER 11.6% / WER 32.4% / 置信 82.0 / 1015ms；对照 legacy(改前)：26.9% / 58.1% / 68.3 / 1316ms。noiseLevel=渲染原图新口径噪点水平；noiseFlat=「去阴影后」图的噪点水平（管线门控输入代理，阈值 0.2%）。deskew 说明：本页 12 场景 estimateSkew 门限后均为 0（休眠），旋转场景由 tesseract 自带倾斜容忍处理。",
+  "statusText": "完成（single）。平均 CER 5.1%，平均 WER 6.9%，平均置信度 94.2，平均总耗时 680ms。",
+  "results": [
+    {"name":"clean-words","cer":0.062,"wer":0.075,"confidence":95.8,"lineCount":37,"preprocessMs":330,"ocrMs":381,"totalMs":711,"noiseLevel":0.0016,"noiseFlat":0.00141},
+    {"name":"clean-sentences","cer":0.002,"wer":0.011,"confidence":95.4,"lineCount":12,"preprocessMs":341,"ocrMs":515,"totalMs":856,"noiseLevel":0.0032,"noiseFlat":0.00147},
+    {"name":"rot+2.5","cer":0.062,"wer":0.075,"confidence":95.8,"lineCount":37,"preprocessMs":284,"ocrMs":254,"totalMs":538,"noiseLevel":0.0010,"noiseFlat":0.00103},
+    {"name":"rot-3","cer":0.091,"wer":0.1,"confidence":95.6,"lineCount":36,"preprocessMs":278,"ocrMs":241,"totalMs":519,"noiseLevel":0.0010,"noiseFlat":0.00105},
+    {"name":"shadow-h","cer":0,"wer":0,"confidence":95.8,"lineCount":12,"preprocessMs":455,"ocrMs":493,"totalMs":948,"noiseLevel":0.0021,"noiseFlat":0.00141},
+    {"name":"shadow-diag+rot","cer":0.075,"wer":0.1,"confidence":93.2,"lineCount":37,"preprocessMs":335,"ocrMs":273,"totalMs":609,"noiseLevel":0.0005,"noiseFlat":0.00107},
+    {"name":"lowcontrast","cer":0.062,"wer":0.075,"confidence":95.8,"lineCount":37,"preprocessMs":279,"ocrMs":240,"totalMs":520,"noiseLevel":0.0003,"noiseFlat":0.00157},
+    {"name":"blur","cer":0.169,"wer":0.15,"confidence":95.4,"lineCount":34,"preprocessMs":284,"ocrMs":211,"totalMs":495,"noiseLevel":0,"noiseFlat":0.00111},
+    {"name":"noise","cer":0.062,"wer":0.075,"confidence":95.5,"lineCount":37,"preprocessMs":444,"ocrMs":264,"totalMs":709,"noiseLevel":0.0053,"noiseFlat":0.00529},
+    {"name":"smalltext","cer":0.035,"wer":0.17,"confidence":84.3,"lineCount":12,"preprocessMs":481,"ocrMs":562,"totalMs":1043,"noiseLevel":0.0037,"noiseFlat":0.00211},
+    {"name":"dense-num-hyphen","cer":0,"wer":0,"confidence":93.7,"lineCount":10,"preprocessMs":275,"ocrMs":300,"totalMs":574,"noiseLevel":0.0018,"noiseFlat":0.00117},
+    {"name":"mixed-cn-en","cer":0,"wer":0,"confidence":93.8,"lineCount":12,"preprocessMs":408,"ocrMs":232,"totalMs":640,"noiseLevel":0.0016,"noiseFlat":0.00109}
+  ]
+}

@@ -4,6 +4,8 @@ import {
   otsuThreshold,
   boxBlur,
   divideByBackground,
+  maxFilterGray,
+  estimateBackground,
   binarize,
   downsampleBin,
   contentBBox,
@@ -105,6 +107,55 @@ describe('divideByBackground', () => {
       if (flat[i] > max) max = flat[i]
     }
     expect(max - min).toBeLessThan(30)
+  })
+
+  it('M31 退化保护:墨迹 <2%(比值全挤在纸面尖峰)时纸面仍为白、墨迹为黑', () => {
+    const n = 4000
+    const gray = new Uint8ClampedArray(n).fill(255)
+    const bg = new Uint8ClampedArray(n).fill(255)
+    // 1% 的墨迹像素(ratio≈0.06):旧实现 2% 分位落在纸面尖峰 → lo≈hi → 整图压黑
+    for (let i = 0; i < 40; i++) gray[i] = 16
+    const flat = divideByBackground(gray, bg)
+    expect(flat[2000]).toBeGreaterThan(240) // 纸面 → 白
+    expect(flat[10]).toBeLessThan(30) // 墨迹 → 黑
+  })
+})
+
+describe('maxFilterGray(M31)', () => {
+  it('膨胀:孤立暗点被窗口内亮值替换', () => {
+    const gray = new Uint8ClampedArray(25).fill(200)
+    gray[12] = 50
+    const out = maxFilterGray(gray, 5, 5, 1)
+    expect(out[12]).toBe(200)
+    expect(out[0]).toBe(200)
+  })
+
+  it('半径 0 时原样返回', () => {
+    const gray = new Uint8ClampedArray([1, 2, 3, 4])
+    const out = maxFilterGray(gray, 2, 2, 0)
+    expect(Array.from(out)).toEqual([1, 2, 3, 4])
+  })
+})
+
+describe('estimateBackground(M31)', () => {
+  it('墨迹处背景取周围纸面值(去墨膨胀,不把深色墨混进背景)', () => {
+    const w = 96
+    const h = 96
+    const gray = new Uint8ClampedArray(w * h)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) gray[y * w + x] = 150 + Math.round((x / (w - 1)) * 100)
+    }
+    for (let y = 42; y < 54; y++) for (let x = 42; x < 54; x++) gray[y * w + x] = 30
+    const bg = estimateBackground(gray, w, h)
+    // 墨块中心处背景应贴近纸面亮度(≈198),而不是跌向墨迹 30
+    expect(bg[48 * w + 48]).toBeGreaterThan(170)
+  })
+
+  it('均匀纸上背景≈纸面值,且尺寸与输入一致', () => {
+    const gray = new Uint8ClampedArray(48 * 48).fill(230)
+    const bg = estimateBackground(gray, 48, 48)
+    expect(bg.length).toBe(48 * 48)
+    expect(Math.abs(bg[24 * 48 + 24] - 230)).toBeLessThan(8)
   })
 })
 
@@ -223,7 +274,7 @@ describe('sharpen3(M27)', () => {
   })
 })
 
-describe('estimateNoiseLevel(M27)', () => {
+describe('estimateNoiseLevel(M27/M31)', () => {
   it('干净图(含整块墨迹)接近 0', () => {
     const w = 30
     const h = 30
@@ -242,6 +293,30 @@ describe('estimateNoiseLevel(M27)', () => {
       }
     }
     expect(estimateNoiseLevel(gray, w, h)).toBeGreaterThan(0.006)
+  })
+
+  it('细笔画(2px 线)不算噪点(M31 孤立性判据)', () => {
+    const w = 30
+    const h = 30
+    const gray = new Uint8ClampedArray(w * h).fill(220)
+    for (let y = 0; y < h; y++) {
+      gray[y * w + 14] = 40
+      gray[y * w + 15] = 40
+    }
+    expect(estimateNoiseLevel(gray, w, h)).toBeLessThan(0.01)
+  })
+
+  it('稀疏孤立脉冲点占比与墨迹无关地升高(M31)', () => {
+    const w = 40
+    const h = 40
+    const gray = new Uint8ClampedArray(w * h).fill(220)
+    let k = 0
+    for (let y = 1; y < h - 1; y += 3) {
+      for (let x = 1; x < w - 1; x += 3) {
+        if (k++ % 9 === 0) gray[y * w + x] = 20
+      }
+    }
+    expect(estimateNoiseLevel(gray, w, h)).toBeGreaterThan(0.08)
   })
 })
 

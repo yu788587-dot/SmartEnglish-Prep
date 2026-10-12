@@ -93,6 +93,12 @@ function clamp(v: number, lo: number, hi: number): number {
 /**
  * 去阴影核心:原图 ÷ 光照背景,再按 2%–98% 分位拉伸对比度。
  * 阴影是乘性光照,除法能把它压平;分位拉伸恢复纸面对比。
+ *
+ * M31 退化保护:去墨背景(estimateBackground)把纸面压得极干净时,比值几乎全部
+ * 落在纸面尖峰 1.000 上;若墨迹占比 < 2%,2% 分位也会落进尖峰 → lo≈hi →
+ * span 钳到 0.05 后整页纸面被压成近黑(实测 clean-words CER 92.5%、
+ * shadow-diag+rot 225% 的根因)。此时改用「纸面以下 0.5 即达黑点」假定动态范围,
+ * 保证纸面仍映射为白。
  */
 export function divideByBackground(gray: Uint8ClampedArray, bg: Uint8ClampedArray): Uint8ClampedArray {
   const n = gray.length
@@ -100,14 +106,99 @@ export function divideByBackground(gray: Uint8ClampedArray, bg: Uint8ClampedArra
   for (let i = 0; i < n; i++) {
     ratio[i] = bg[i] > 8 ? gray[i] / bg[i] : gray[i] / 8 // 背景过暗时防除零爆炸
   }
-  // 分位拉伸
+  // 分位拉伸(含退化保护)
   const sorted = Float32Array.from(ratio).sort()
-  const lo = sorted[Math.floor(n * 0.02)] ?? 0
+  const loP = sorted[Math.floor(n * 0.02)] ?? 0
   const hi = sorted[Math.min(n - 1, Math.floor(n * 0.98))] ?? 1
+  const lo = hi - loP < 0.05 ? hi - 0.5 : loP
   const span = Math.max(hi - lo, 0.05)
   const out = new Uint8ClampedArray(n)
   for (let i = 0; i < n; i++) {
     out[i] = ((ratio[i] - lo) / span) * 255
+  }
+  return out
+}
+
+/** 可分离灰度最大值滤波(膨胀):方形窗口最大值 = 先横后纵两趟一维最大值。 */
+export function maxFilterGray(gray: Uint8ClampedArray, w: number, h: number, r: number): Uint8ClampedArray {
+  if (r <= 0) return gray.slice()
+  const tmp = new Uint8ClampedArray(w * h)
+  const out = new Uint8ClampedArray(w * h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0
+      const x0 = Math.max(0, x - r)
+      const x1 = Math.min(w - 1, x + r)
+      for (let xx = x0; xx <= x1; xx++) {
+        const v = gray[y * w + xx]
+        if (v > m) m = v
+      }
+      tmp[y * w + x] = m
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let m = 0
+      const y0 = Math.max(0, y - r)
+      const y1 = Math.min(h - 1, y + r)
+      for (let yy = y0; yy <= y1; yy++) {
+        const v = tmp[yy * w + x]
+        if (v > m) m = v
+      }
+      out[y * w + x] = m
+    }
+  }
+  return out
+}
+
+/**
+ * M31:光照背景估计(去阴影用的分母图)。
+ * 旧版纯 boxBlur 会把墨迹混进背景 → 字周围背景偏暗 → 除法在字周过曝成光晕;
+ * 改为「降采样 4× → 最大值滤波(膨胀掉深色墨迹,只留光照)→ 盒式模糊 → 双线性上采样」。
+ */
+export function estimateBackground(gray: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray {
+  const sw = Math.max(8, Math.round(w / 4))
+  const sh = Math.max(8, Math.round(h / 4))
+  const xs = w / sw
+  const ys = h / sh
+  const small = new Uint8ClampedArray(sw * sh)
+  for (let y = 0; y < sh; y++) {
+    const y0 = Math.floor(y * ys)
+    const y1 = Math.max(y0 + 1, Math.floor((y + 1) * ys))
+    for (let x = 0; x < sw; x++) {
+      const x0 = Math.floor(x * xs)
+      const x1 = Math.max(x0 + 1, Math.floor((x + 1) * xs))
+      let sum = 0
+      let n = 0
+      for (let yy = y0; yy < y1 && yy < h; yy++) {
+        for (let xx = x0; xx < x1 && xx < w; xx++) {
+          sum += gray[yy * w + xx]
+          n += 1
+        }
+      }
+      small[y * sw + x] = n > 0 ? sum / n : 255
+    }
+  }
+  // 窗口半径 3(小图)≈ 全分辨率 12px,大于任何笔画宽度;再模糊平滑光照
+  const dilated = maxFilterGray(small, sw, sh, 3)
+  const r = Math.max(4, Math.round(Math.max(sw, sh) / 16))
+  const smoothed = boxBlur(dilated, sw, sh, r)
+  // 双线性上采样
+  const out = new Uint8ClampedArray(w * h)
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(sh - 1, Math.max(0, (y + 0.5) / ys - 0.5))
+    const y0 = Math.floor(fy)
+    const y1 = Math.min(sh - 1, y0 + 1)
+    const wy = fy - y0
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(sw - 1, Math.max(0, (x + 0.5) / xs - 0.5))
+      const x0 = Math.floor(fx)
+      const x1 = Math.min(sw - 1, x0 + 1)
+      const wx = fx - x0
+      const top = smoothed[y0 * sw + x0] * (1 - wx) + smoothed[y0 * sw + x1] * wx
+      const bottom = smoothed[y1 * sw + x0] * (1 - wx) + smoothed[y1 * sw + x1] * wx
+      out[y * w + x] = top * (1 - wy) + bottom * wy
+    }
   }
   return out
 }
@@ -330,13 +421,16 @@ export function sharpen3(
 }
 
 /**
- * 噪点水平估计:抽样计算「与 3×3 中值差异 > 72」像素占比。
- * 用于决定是否值得付出中值滤波的代价(干净文本不滤波以保细笔画)。
+ * 噪点水平估计:抽样统计「孤立脉冲点」(椒盐噪点)占比。
+ * 判据:与 3×3 中值差异 > 72(明显离群)且 8 邻域中 ≥6 个像素与中心差异 ≥ 50
+ * (即四周几乎全是另一层灰度);笔画边缘会有多个同色邻居,不计入。
+ * M27 旧口径(仅看中值差异)把笔画边缘/字尖也算作噪点(干净页 0.24%–0.45%、
+ * 椒盐页仅 0.59%,不可分离)→ 门控从未触发;M31 加孤立性判据后可稳定分离。
  */
 export function estimateNoiseLevel(gray: Uint8ClampedArray, w: number, h: number): number {
   const win = new Uint8Array(9)
   let sampled = 0
-  let noisy = 0
+  let specks = 0
   for (let y = 1; y < h - 1; y += 3) {
     for (let x = 1; x < w - 1; x += 3) {
       let k = 0
@@ -344,13 +438,21 @@ export function estimateNoiseLevel(gray: Uint8ClampedArray, w: number, h: number
         const yy = y + dy
         for (let dx = -1; dx <= 1; dx++) win[k++] = gray[yy * w + (x + dx)]
       }
+      const center = win[4]
       const copy = Array.from(win).sort((a, b) => a - b)
       const med = copy[4]
       sampled += 1
-      if (Math.abs(gray[y * w + x] - med) > 72) noisy += 1
+      if (Math.abs(center - med) <= 72) continue
+      // 孤立性:8 邻域中至少 6 个与中心差异 ≥ 50(斑点四周是纸面)
+      let far = 0
+      for (let i = 0; i < 9; i++) {
+        if (i === 4) continue
+        if (Math.abs(win[i] - center) >= 50) far += 1
+      }
+      if (far >= 6) specks += 1
     }
   }
-  return sampled === 0 ? 0 : noisy / sampled
+  return sampled === 0 ? 0 : specks / sampled
 }
 
 /** 对比度分位拉伸(默认 2%–98%),把纸面/墨迹拉满动态范围。 */
@@ -554,12 +656,12 @@ export async function preprocessImageFile(file: Blob, opts: PreprocessOptions = 
 
   let ctx = canvas.getContext('2d', { willReadFrequently: true })!
 
-  // 1) 去阴影
+  // 1) 去阴影(M31:背景估计改为「最大值滤波膨胀去墨 + 模糊」,消除字周光晕)
   if (opts.shadow) {
     const { width: w, height: h } = canvas
     const img = ctx.getImageData(0, 0, w, h)
     const gray = toGrayscale(img.data)
-    const bg = boxBlur(gray, w, h, Math.max(8, Math.round(Math.max(w, h) / 16)))
+    const bg = estimateBackground(gray, w, h)
     const flat = divideByBackground(gray, bg)
     for (let i = 0; i < flat.length; i++) {
       const j = i * 4
@@ -570,15 +672,17 @@ export async function preprocessImageFile(file: Blob, opts: PreprocessOptions = 
     ctx.putImageData(img, 0, 0)
   }
 
-  // 1.5) M27:仅「高噪点图」才做中值去噪(其余不动,保住笔画)。
-  //    实测:锐化会把模糊/JPEG 图的振铃放大到伤识别(blur 场景 CER 19.8%→60.7%),
+  // 1.5) M27/M31:仅「高噪点(孤立椒盐脉冲)图」才做中值去噪(其余不动,保住笔画)。
+  //     M27 门控口径过宽(把笔画边缘算作噪点 0.2–0.45%,而椒盐页仅 0.59%)→ 从未触发;
+  //     M31 用「孤立性」判据后干净页 ≈ 0、椒盐页 ≈ 0.3–0.6%,阈值放到 0.2%。
+  //     实测:锐化会把模糊/JPEG 图的振铃放大到伤识别(blur 场景 CER 19.8%→60.7%),
   //    因此默认不锐化(sharpen3 保留为可选工具)。
   if (opts.denoise !== false) {
     const { width: w, height: h } = canvas
     const img = ctx.getImageData(0, 0, w, h)
     const gray = toGrayscale(img.data)
     const noise = estimateNoiseLevel(gray, w, h)
-    if (noise > 0.02) {
+    if (noise > 0.002) {
       const denoised = median3(gray, w, h)
       for (let i = 0; i < denoised.length; i++) {
         const j = i * 4

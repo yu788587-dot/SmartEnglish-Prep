@@ -10,7 +10,19 @@
  */
 
 import { PSM } from 'tesseract.js'
-import { DEFAULT_PREPROCESS, preprocessImageFile } from '@/utils/image-preprocess'
+import {
+  DEFAULT_PREPROCESS,
+  contrastStretch,
+  divideByBackground,
+  downsampleBin,
+  estimateBackground,
+  estimateNoiseLevel,
+  estimateSkew,
+  preprocessImageFile,
+  sauvolaBinarize,
+  toGrayscale,
+  type BinImage,
+} from '@/utils/image-preprocess'
 import { recognizePage } from '@/utils/ocr'
 import { cleanOcrText } from '@/utils/ocr-postprocess'
 
@@ -22,6 +34,8 @@ import { cleanOcrText } from '@/utils/ocr-postprocess'
  *
  * 调试旋钮(仅开发用):
  * ?mode=single|enhanced  ?scenario=<场景名>  ?psm=3|6  ?dpi=300|(空=不下发)  ?spaces=1|0  ?matrix=1
+ * ?shadow=0|1  ?deskew=0|1  ?crop=0|1  ?denoise=0|1(M31 归因用,覆盖预处理步骤开关)
+ * ?ascii=1(附处理后/原图的 ASCII 缩略图,供无截图环境远程查看图像状态)
  */
 type BenchMode = 'enhanced' | 'single'
 
@@ -52,6 +66,35 @@ interface BenchRow {
   sample: string
   /** 清洗前的原始识别文本(截断;诊断用) */
   rawSample: string
+  /** M31 诊断列:渲染原图(未预处理)上的噪点水平估计(0–1) */
+  noiseLevel?: number
+  /** M31 诊断列:「去阴影(含按需去噪)、未纠偏」状态下管线会应用的倾角(度) */
+  skewDeg?: number
+  /** M31 诊断:不计任何门限的方差最优倾角(度) */
+  skewRaw?: number
+  /** M31 诊断:最优角度相对 0° 的行剖面方差增益倍率 */
+  skewGain?: number
+  /** M31 诊断:最优角度下行峰(≥3×均值的行)墨迹占比(0–1) */
+  skewPeak?: number
+  /** M31 诊断:下降采样掩膜的墨迹占比(全图,0–1) */
+  skewInk?: number
+  /** M31 诊断:0° 下的行峰墨迹占比(0–1) */
+  skewPeak0?: number
+  /** M31 诊断:0° 行剖面方差(绝对值) */
+  skewVar0?: number
+  /** M31 诊断:最优角度行剖面方差(绝对值) */
+  skewVarBest?: number
+  /** M31 诊断:能量(平方和)最大角(度) */
+  skewRawE?: number
+  /** M31 诊断(?ascii=1):处理后图像的 ASCII 缩略图 */
+  ascii?: string
+  /** M31 诊断(?ascii=1):输入图像的 ASCII 缩略图 */
+  asciiIn?: string
+  /** M31 诊断(?dump=1):灰度/背景/平坦后三级粗网格与比值分位 */
+  gridGray?: string
+  gridBg?: string
+  gridFlat?: string
+  ratioPct?: string
 }
 
 /* ————— 内容 ————— */
@@ -224,6 +267,178 @@ function canvasToBlob(canvas: HTMLCanvasElement, quality = 0.92): Promise<Blob> 
   })
 }
 
+/** M31 诊断(?ascii=1):把图降采样成 ASCII 缩略图(供无截图环境远程查看图像状态)。 */
+async function asciiOf(blob: Blob, cols = 56): Promise<string> {
+  const bitmap = await createImageBitmap(blob)
+  const rows = Math.max(1, Math.round((bitmap.height / bitmap.width) * cols * 0.5))
+  const c = makeCanvas(cols, rows)
+  const ctx = c.getContext('2d')!
+  ctx.drawImage(bitmap, 0, 0, cols, rows)
+  bitmap.close()
+  const d = ctx.getImageData(0, 0, cols, rows).data
+  const ramp = '@%#*+=-:. ' // 深 → 浅
+  const lines: string[] = []
+  for (let y = 0; y < rows; y++) {
+    let s = ''
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 4
+      const lum = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000
+      s += ramp[Math.min(9, Math.floor(lum / 25.6))]
+    }
+    lines.push(s)
+  }
+  return lines.join('\n')
+}
+
+/* ————— M31 诊断:去阴影三段转储 ————— */
+
+/** 粗网格均值(默认 16×24),数值以空格分隔,供远程目检背景估计。 */
+function coarseGrid(g: Uint8ClampedArray, w: number, h: number, cols = 16, rows = 24): string {
+  const lines: string[] = []
+  for (let ry = 0; ry < rows; ry++) {
+    const y0 = Math.floor((ry * h) / rows)
+    const y1 = Math.max(y0 + 1, Math.floor(((ry + 1) * h) / rows))
+    const vals: string[] = []
+    for (let rx = 0; rx < cols; rx++) {
+      const x0 = Math.floor((rx * w) / cols)
+      const x1 = Math.max(x0 + 1, Math.floor(((rx + 1) * w) / cols))
+      let sum = 0
+      let n = 0
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          sum += g[y * w + x]
+          n += 1
+        }
+      }
+      vals.push(String(Math.round(sum / n)).padStart(3, ' '))
+    }
+    lines.push(vals.join(' '))
+  }
+  return lines.join('\n')
+}
+
+/** M31 诊断(?dump=1):在渲染原图上直接跑「背景估计 → 除法拉伸」,转储三段与比值分位。 */
+function dumpShadowDebug(canvas: HTMLCanvasElement): Record<string, string> {
+  const w = canvas.width
+  const h = canvas.height
+  const gray = toGrayscale(canvas.getContext('2d')!.getImageData(0, 0, w, h).data)
+  const bg = estimateBackground(gray, w, h)
+  const flat = divideByBackground(gray, bg)
+  const ratio = new Float32Array(w * h)
+  for (let i = 0; i < ratio.length; i++) ratio[i] = bg[i] > 8 ? gray[i] / bg[i] : gray[i] / 8
+  const sorted = Float32Array.from(ratio).sort()
+  const pct = [0, 1, 2, 5, 50, 95, 98, 99, 100]
+    .map((p) => `${p}%:${sorted[Math.min(sorted.length - 1, Math.floor((sorted.length * p) / 100))].toFixed(3)}`)
+    .join(' ')
+  return {
+    gridGray: coarseGrid(gray, w, h),
+    gridBg: coarseGrid(bg, w, h),
+    gridFlat: coarseGrid(flat, w, h),
+    ratioPct: `${pct} | noiseFlat:${(estimateNoiseLevel(flat, w, h) * 100).toFixed(3)}%`,
+  }
+}
+
+/**
+ * M31 诊断:对「去阴影(含按需去噪)、未纠偏」的图复现管线的掩膜与倾角估计,
+ * 用于区分「纠偏失效」与「纠偏后仍有残差」两类根因,并逐门限归因
+ * (方差增益 / 行峰占比;两段数学与 image-preprocess 的实现保持同构)。
+ */
+interface SkewProbe {
+  gated: number
+  raw: number
+  gain: number
+  peak: number
+  ink: number
+  peak0: number
+  var0: number
+  varBest: number
+  rawE: number
+}
+
+/** 剪切行剖面(与 image-preprocess.shearedRowProfile 同构,仅开发期诊断用)。 */
+function shearRows(bin: BinImage, deg: number): Float64Array {
+  const tan = Math.tan((deg * Math.PI) / 180)
+  const shift = Math.ceil(Math.abs(bin.w * tan))
+  const profile = new Float64Array(bin.h + shift + 1)
+  for (let y = 0; y < bin.h; y++) {
+    for (let x = 0; x < bin.w; x++) {
+      if (!bin.data[y * bin.w + x]) continue
+      profile[Math.round(y - x * tan) + shift] += 1
+    }
+  }
+  return profile
+}
+
+function profileVariance(a: Float64Array): number {
+  const n = a.length
+  if (n === 0) return 0
+  let mean = 0
+  for (let i = 0; i < n; i++) mean += a[i]
+  mean /= n
+  let v = 0
+  for (let i = 0; i < n; i++) {
+    const d = a[i] - mean
+    v += d * d
+  }
+  return v / n
+}
+
+/** 行峰墨迹占比:≥3×均值的行所载墨迹 ÷ 总墨迹。 */
+function peakRatio(prof: Float64Array): number {
+  let total = 0
+  for (const v of prof) total += v
+  if (total <= 0) return 0
+  const th = (total / prof.length) * 3
+  let peakInk = 0
+  for (const v of prof) if (v >= th) peakInk += v
+  return peakInk / total
+}
+
+async function probeSkew(blob: Blob): Promise<SkewProbe> {
+  const bitmap = await createImageBitmap(blob)
+  const c = makeCanvas(bitmap.width, bitmap.height)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const gray = toGrayscale(ctx.getImageData(0, 0, c.width, c.height).data)
+  const mask = sauvolaBinarize(contrastStretch(gray), c.width, c.height)
+  const bin = downsampleBin(mask, 400)
+  const gated = estimateSkew(bin, 8, 0.25)
+  const zeroVar = profileVariance(shearRows(bin, 0))
+  let raw = 0
+  let bestVar = -1
+  let rawE = 0
+  let bestEnergy = -1
+  for (let d = -8; d <= 8 + 1e-9; d += 0.25) {
+    const p = shearRows(bin, d)
+    const v = profileVariance(p)
+    if (v > bestVar) {
+      bestVar = v
+      raw = d
+    }
+    let e = 0
+    for (const x of p) e += x * x
+    if (e > bestEnergy) {
+      bestEnergy = e
+      rawE = d
+    }
+  }
+  const prof = shearRows(bin, raw)
+  let inkCount = 0
+  for (const v of bin.data) inkCount += v
+  return {
+    gated,
+    raw,
+    gain: zeroVar > 0 ? bestVar / zeroVar : 0,
+    peak: peakRatio(prof),
+    ink: bin.data.length ? inkCount / bin.data.length : 0,
+    peak0: peakRatio(shearRows(bin, 0)),
+    var0: zeroVar,
+    varBest: bestVar,
+    rawE,
+  }
+}
+
 /* ————— 场景 ————— */
 
 const SCENARIOS: BenchScenario[] = [
@@ -322,6 +537,10 @@ interface RunOpts {
   preserveSpaces?: boolean
   /** 预处理是否含中值去噪+锐化(默认 true) */
   denoise?: boolean
+  /** 预处理步骤开关覆盖(默认走 DEFAULT_PREPROCESS;M31 归因用) */
+  shadow?: boolean
+  deskew?: boolean
+  crop?: boolean
   /** 识别语言(默认 eng) */
   lang?: 'eng' | 'eng+chi_sim'
   /** 结果行名前缀(矩阵对比用) */
@@ -335,6 +554,9 @@ async function runScenario(opts: RunOpts, scenario: BenchScenario): Promise<Benc
   const t0 = performance.now()
   const processed = await preprocessImageFile(file, {
     ...DEFAULT_PREPROCESS,
+    ...(opts.shadow !== undefined ? { shadow: opts.shadow } : {}),
+    ...(opts.deskew !== undefined ? { deskew: opts.deskew } : {}),
+    ...(opts.crop !== undefined ? { crop: opts.crop } : {}),
     denoise: opts.denoise !== false,
   })
   const t1 = performance.now()
@@ -349,6 +571,23 @@ async function runScenario(opts: RunOpts, scenario: BenchScenario): Promise<Benc
   const text = cleanOcrText(result.text, { lang: 'eng' })
 
   const ref = scenario.lines.join('\n')
+
+  // M31 诊断探针:渲染原图噪点水平 + 「未纠偏」状态的倾角估计(额外一次预处理)
+  const rawGray = toGrayscale(
+    canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data,
+  )
+  const noiseLevel = estimateNoiseLevel(rawGray, canvas.width, canvas.height)
+  const probeBlob = await preprocessImageFile(file, {
+    ...DEFAULT_PREPROCESS,
+    shadow: opts.shadow ?? DEFAULT_PREPROCESS.shadow,
+    deskew: false,
+    crop: false,
+    denoise: opts.denoise !== false,
+  })
+  const skew = await probeSkew(probeBlob)
+  // ?ascii=<列数> 可调缩略图分辨率(默认 56 列;32–160)
+  const asciiCols = Math.min(160, Math.max(32, Number(qp.get('ascii')) || 56))
+
   return {
     name: opts.label ? `${opts.label}·${scenario.name}` : scenario.name,
     mode: opts.mode,
@@ -363,6 +602,23 @@ async function runScenario(opts: RunOpts, scenario: BenchScenario): Promise<Benc
     lineCount: result.lines.length,
     sample: text.replace(/\n/g, ' | ').slice(0, 160),
     rawSample: result.text.replace(/\n/g, ' | ').slice(0, 200),
+    noiseLevel,
+    skewDeg: skew.gated,
+    skewRaw: skew.raw,
+    skewGain: skew.gain,
+    skewPeak: skew.peak,
+    skewRawE: skew.rawE,
+    skewInk: skew.ink,
+    skewPeak0: skew.peak0,
+    skewVar0: skew.var0,
+    skewVarBest: skew.varBest,
+    ...(qp.has('ascii')
+      ? {
+          ascii: await asciiOf(processed, asciiCols),
+          asciiIn: await asciiOf(file, asciiCols),
+        }
+      : {}),
+    ...(qp.has('dump') ? dumpShadowDebug(canvas) : {}),
   }
 }
 
@@ -372,12 +628,18 @@ function renderTable() {
       (r) =>
         `<tr><td class="name">${r.name}</td><td>${(r.cer * 100).toFixed(1)}%</td><td>${(
           r.wer * 100
-        ).toFixed(1)}%</td><td>${r.confidence.toFixed(1)}</td><td>${r.preprocessMs}</td><td>${
-          r.ocrMs
-        }</td><td>${r.totalMs}</td></tr>`,
+        ).toFixed(1)}%</td><td>${r.confidence.toFixed(1)}</td><td>${
+          r.noiseLevel === undefined ? '—' : `${(r.noiseLevel * 100).toFixed(2)}%`
+        }</td><td>${r.skewDeg === undefined ? '—' : `${r.skewDeg.toFixed(2)}°`}</td><td>${
+          r.skewRaw === undefined
+            ? '—'
+            : `${r.skewRaw.toFixed(2)}° · ${r.skewGain!.toFixed(2)}× · ${(r.skewPeak! * 100).toFixed(0)}%`
+        }</td><td>${
+          r.preprocessMs
+        }</td><td>${r.ocrMs}</td><td>${r.totalMs}</td></tr>`,
     )
     .join('')
-  tableEl.innerHTML = `<table><thead><tr><th class="name">场景</th><th>CER</th><th>WER</th><th>置信度</th><th>预处理ms</th><th>OCR ms</th><th>总 ms</th></tr></thead><tbody>${rows}</tbody></table>`
+  tableEl.innerHTML = `<table><thead><tr><th class="name">场景</th><th>CER</th><th>WER</th><th>置信度</th><th>噪点水平</th><th>倾角</th><th>原始倾角·增益·行峰</th><th>预处理ms</th><th>OCR ms</th><th>总 ms</th></tr></thead><tbody>${rows}</tbody></table>`
 }
 
 /** 矩阵配置 v3:deskew 置信门限 + 锐化减半后的「语言/去噪」对照(单路,12 场景)。 */
@@ -421,6 +683,10 @@ async function run(mode: BenchMode) {
       ...(qp.get('psm') ? { psm: qp.get('psm') as PSM } : {}),
       ...(qp.has('dpi') ? { dpi: (qp.get('dpi') || null) as string | null } : {}),
       ...(qp.has('spaces') ? { preserveSpaces: qp.get('spaces') === '1' } : {}),
+      ...(qp.has('shadow') ? { shadow: qp.get('shadow') === '1' } : {}),
+      ...(qp.has('deskew') ? { deskew: qp.get('deskew') === '1' } : {}),
+      ...(qp.has('crop') ? { crop: qp.get('crop') === '1' } : {}),
+      ...(qp.has('denoise') ? { denoise: qp.get('denoise') === '1' } : {}),
     }
     for (const scenario of scenarios) runList.push({ opts: base, scenario })
   }
