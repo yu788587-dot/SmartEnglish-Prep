@@ -54,3 +54,6 @@ GoogleService-Info.plist
 *.local
 *.log
 npm-debug.log*
+
+# OCR/基准本地样张(版权材料,仅本地基准使用,不入库)
+bench-samples/

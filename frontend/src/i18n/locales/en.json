@@ -449,6 +449,7 @@
     },
     "detail": {
       "back": "Notebook",
+      "backToSky": "Back to sky",
       "backToMother": "Back to root word",
       "notFound": "This word could not be found — it may have been deleted.",
       "removed": "This word has been removed.",

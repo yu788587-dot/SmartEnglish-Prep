@@ -59,11 +59,11 @@
   /* ————— 词汇星空(M25):恒定夜空场景,两主题同名同值 ————— */
   --sky-void: #03050c; /* 夜空最深 */
   --sky-deep: #0a1226; /* 远天蓝层 */
-  --sky-star: #cfe0ff; /* 静态细星 */
-  --sky-node-new: #4dd0ff; /* 陌生:亮青蓝 */
-  --sky-node-learning: #4d8dff; /* 学习中:中蓝 */
-  --sky-node-mastered: #3f5fd9; /* 已掌握:深靛蓝 */
-  --sky-link: #4a6a9a; /* 关系连线:蓝灰 */
+  --sky-star: #dbe8ff; /* 静态细星 */
+  --sky-node-new: #6ad9ff; /* 陌生:亮青蓝 */
+  --sky-node-learning: #6ea3ff; /* 学习中:中蓝 */
+  --sky-node-mastered: #5f7ef2; /* 已掌握:靛蓝 */
+  --sky-link: #5b7cab; /* 关系连线:蓝灰 */
   --sky-ink: #b9c6e2; /* 画布内引导文字 */
 }
 
@@ -104,11 +104,11 @@
   /* 词汇星空:与浅色主题同名同值 —— 星空是恒定夜空,不随纸感世界反转 */
   --sky-void: #03050c;
   --sky-deep: #0a1226;
-  --sky-star: #cfe0ff;
-  --sky-node-new: #4dd0ff;
-  --sky-node-learning: #4d8dff;
-  --sky-node-mastered: #3f5fd9;
-  --sky-link: #4a6a9a;
+  --sky-star: #dbe8ff;
+  --sky-node-new: #6ad9ff;
+  --sky-node-learning: #6ea3ff;
+  --sky-node-mastered: #5f7ef2;
+  --sky-link: #5b7cab;
   --sky-ink: #b9c6e2;
 }
 

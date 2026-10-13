@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { db } from '@/db'
 import type { Note } from '@/db/types'
 import { wordKey } from '@/utils/words'
+import { SKY_VIEW_KEY, parseSkyView, serializeSkyView, wordDetailNavOptions } from '@/utils/sky-nav'
 import './sky.css'
 
 /**
@@ -29,6 +30,15 @@ import './sky.css'
  * - 精致化:悬停/拾取焦点光环 +1.15×、其余微降亮;0.6s 入场"点亮"(逐点错峰的纯 uniform 动画)。
  *
  * 配色走 index.css 的 --sky-* 变量(两主题同名同值:星空是恒定夜空场景)。
+ *
+ * M32(返回导航 + 视角恢复):
+ * - 点星跳词详情带 `{ state: { from: 'sky' } }`,详情页据此把「返回」送回星空;
+ * - 离开星空前把相机位姿与选中星写 sessionStorage(仅用户真动过视角才写),
+ *   回星空读回并高亮上次选中的星;解析失败降级默认视角,不报错。
+ *
+ * M33(亮度提升):主星亮度基准 0.6→0.85、晕系数 0.34→0.55、亮核 11%→13% 半径、
+ * 尺寸下限 1.0→1.5px;背景星 alpha 0.7→0.95、尺寸 1.1–2.7→1.4–3.2px;
+ * 三档蓝与连线色在 index.css 两主题同步提亮。仍是"黑底细密蓝点夜空",不回转大光斑。
  */
 
 const NODE_CAP = 800
@@ -135,7 +145,7 @@ function buildStars(radius: number): { positions: Float32Array; sizes: Float32Ar
     positions[i * 3] = Math.cos(theta) * r * shell
     positions[i * 3 + 1] = u * shell
     positions[i * 3 + 2] = Math.sin(theta) * r * shell
-    sizes[i] = (1.1 + Math.random() * 1.6) * pxToWorld // 屏上约 1.1–2.7px
+    sizes[i] = (1.4 + Math.random() * 1.8) * pxToWorld // M33:屏上约 1.4–3.2px
     phases[i] = Math.random() * Math.PI * 2
   }
   return { positions, sizes, phases }
@@ -147,6 +157,10 @@ export default function SkyPage() {
   const notes = useLiveQuery(() => db.notes.toArray(), [])
   const links = useLiveQuery(() => db.wordLinks.toArray(), [])
   const containerRef = useRef<HTMLDivElement>(null)
+  /** M32:用户是否真动过视角(旋转/缩放/点星飞行)——避免只挂载就写快照(dev StrictMode 双挂载) */
+  const interactedRef = useRef(false)
+  /** M32:最近一次点选的星(词条 id),随视角一起持久化 */
+  const selectedIdRef = useRef<string | null>(null)
 
   const graph = useMemo(() => {
     const alive = (notes ?? []).filter((n: Note) => !n.deletedAt)
@@ -217,11 +231,29 @@ export default function SkyPage() {
     controls.minDistance = graph.R * 1.2
     controls.maxDistance = graph.R * 8
 
+    // M32:读回上次离开星空前的相机位姿与选中星(仅会话内);解析失败即用默认视角
+    let restoredFocus = -1
+    try {
+      const saved = parseSkyView(sessionStorage.getItem(SKY_VIEW_KEY))
+      if (saved) {
+        camera.position.set(...saved.cameraPos)
+        controls.target.set(...saved.controlsTarget)
+        controls.update()
+        const idx = graph.nodes.findIndex((nd) => nd.id === saved.selectedId)
+        if (idx >= 0) {
+          restoredFocus = idx
+          selectedIdRef.current = saved.selectedId
+        }
+      }
+    } catch {
+      /* 存储不可用(隐私模式等)→ 保持默认视角 */
+    }
+
     // 颜色:星空恒定配色(两主题同名同值,见 index.css --sky-*)
-    const colNew = new THREE.Color(readVar('--sky-node-new', '#4dd0ff')) // 陌生:亮青蓝
-    const colLearning = new THREE.Color(readVar('--sky-node-learning', '#4d8dff')) // 学习中:中蓝
-    const colMastered = new THREE.Color(readVar('--sky-node-mastered', '#3f5fd9')) // 已掌握:深靛蓝
-    const colStar = new THREE.Color(readVar('--sky-star', '#cfe0ff'))
+    const colNew = new THREE.Color(readVar('--sky-node-new', '#6ad9ff')) // 陌生:亮青蓝
+    const colLearning = new THREE.Color(readVar('--sky-node-learning', '#6ea3ff')) // 学习中:中蓝
+    const colMastered = new THREE.Color(readVar('--sky-node-mastered', '#5f7ef2')) // 已掌握:靛蓝
+    const colStar = new THREE.Color(readVar('--sky-star', '#dbe8ff'))
 
     const n = graph.nodes.length
     const positions = new Float32Array(n * 3)
@@ -240,7 +272,7 @@ export default function SkyPage() {
       colors[i * 3 + 1] = c.g
       colors[i * 3 + 2] = c.b
       const rc = Math.min(node.reviews, 10) / 10 // 亮度映射复习次数
-      brightness[i] = 0.6 + rc * 0.4
+      brightness[i] = 0.85 + rc * 0.15 // M33:0.6–1.0 → 0.85–1.0(基准抬高、档位收敛)
       indices[i] = i
     })
 
@@ -257,7 +289,7 @@ export default function SkyPage() {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: {
-        uFocus: { value: -1 },
+        uFocus: { value: restoredFocus }, // M32:回星空时高亮上次选中的星
         uReveal: { value: 0 },
       },
       vertexShader: `
@@ -279,7 +311,7 @@ export default function SkyPage() {
           float dim = vFocus < -0.5 ? 1.0 : (vFocus > 0.5 ? 1.0 : 0.72); // 有焦点时其余微降亮
           vBright = aBright * dim * reveal;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(aSize * (300.0 / -mv.z) * sizeMul * (0.7 + 0.3 * reveal), 1.0, 56.0);
+          gl_PointSize = clamp(aSize * (300.0 / -mv.z) * sizeMul * (0.8 + 0.2 * reveal), 1.5, 56.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -291,8 +323,8 @@ export default function SkyPage() {
           vec2 uv = gl_PointCoord - 0.5;
           float d = length(uv);
           if (d > 0.5) discard;
-          float core = smoothstep(0.11, 0.0, d);            // 亮核:约 22% 半径
-          float halo = smoothstep(0.5, 0.09, d) * 0.34;     // 窄晕:快速衰减
+          float core = smoothstep(0.13, 0.0, d);            // M33 亮核:约 26% 半径
+          float halo = smoothstep(0.5, 0.09, d) * 0.55;     // M33 窄晕:0.34 → 0.55,偏暗主因
           float a = clamp(core + halo, 0.0, 1.0);
           if (vFocus > 0.5) a = clamp(a + smoothstep(0.5, 0.42, d) * 0.5, 0.0, 1.0); // 焦点细光环
           gl_FragColor = vec4(vColor * vBright, a);
@@ -325,7 +357,7 @@ export default function SkyPage() {
         uniform float uReveal;
         varying float vBright;
         void main() {
-          vBright = (0.72 + 0.28 * sin(uTime * 0.9 + aPhase)) * uReveal;
+          vBright = (0.80 + 0.20 * sin(uTime * 0.9 + aPhase)) * uReveal; // M33:抬高亮度下限
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = clamp(aSize * (300.0 / -mv.z), 1.0, 8.0);
           gl_Position = projectionMatrix * mv;
@@ -338,7 +370,7 @@ export default function SkyPage() {
           vec2 uv = gl_PointCoord - 0.5;
           float d = length(uv);
           if (d > 0.5) discard;
-          float a = smoothstep(0.5, 0.0, d) * vBright * 0.7;
+          float a = smoothstep(0.5, 0.0, d) * vBright * 0.95; // M33:0.7 → 0.95
           gl_FragColor = vec4(uColor, a);
         }
       `,
@@ -358,7 +390,7 @@ export default function SkyPage() {
       const lg = new THREE.BufferGeometry()
       lg.setAttribute('position', new THREE.BufferAttribute(lp, 3))
       lineMat = new THREE.LineBasicMaterial({
-        color: new THREE.Color(readVar('--sky-link', '#4a6a9a')),
+        color: new THREE.Color(readVar('--sky-link', '#5b7cab')),
         transparent: true,
         opacity: 0,
       })
@@ -394,6 +426,8 @@ export default function SkyPage() {
     function flyTo(node: GraphNode): void {
       if (flying) return
       flying = true
+      selectedIdRef.current = node.id // M32:记住点选的星,回星空时高亮
+      interactedRef.current = true
       const start = camera.position.clone()
       const target = node.pos.clone()
       const dir = start.clone().sub(controls.target).normalize()
@@ -410,7 +444,7 @@ export default function SkyPage() {
         if (k < 1) {
           raf = requestAnimationFrame(step)
         } else {
-          navigate(`/words/${node.id}`)
+          navigate(`/words/${node.id}`, wordDetailNavOptions('sky')) // M32:带来源标记,详情页「返回」回星空
         }
       }
       raf = requestAnimationFrame(step)
@@ -423,6 +457,7 @@ export default function SkyPage() {
     let downY = 0
 
     function onPointerDown(event: PointerEvent): void {
+      interactedRef.current = true // M32:用户动了视角,离开时才写快照
       pressed = true
       moved = false
       downX = event.clientX
@@ -449,6 +484,11 @@ export default function SkyPage() {
       mat.uniforms.uFocus.value = -1
     }
 
+    /** M32:滚轮/双指缩放也视作"动过视角" */
+    function onWheel(): void {
+      interactedRef.current = true
+    }
+
     function onPick(event: PointerEvent): void {
       if (flying) return
       if (moved) {
@@ -464,6 +504,7 @@ export default function SkyPage() {
     cv.addEventListener('pointermove', onPointerMove)
     cv.addEventListener('pointerup', onPointerUp)
     cv.addEventListener('pointerleave', onPointerLeave)
+    cv.addEventListener('wheel', onWheel, { passive: true })
     cv.addEventListener('click', onPick)
 
     // 低帧降级:连续 >40 帧慢于 33ms 则把 pixelRatio 降到 1
@@ -484,7 +525,7 @@ export default function SkyPage() {
       mat.uniforms.uReveal.value = reveal
       starMat.uniforms.uReveal.value = reveal
       starMat.uniforms.uTime.value = (t - t0) / 1000
-      if (lineMat) lineMat.opacity = 0.3 * reveal
+      if (lineMat) lineMat.opacity = 0.36 * reveal // M33:微提
       controls.update()
       renderer.render(scene, camera)
       raf = requestAnimationFrame(frame)
@@ -507,7 +548,23 @@ export default function SkyPage() {
       cv.removeEventListener('pointermove', onPointerMove)
       cv.removeEventListener('pointerup', onPointerUp)
       cv.removeEventListener('pointerleave', onPointerLeave)
+      cv.removeEventListener('wheel', onWheel)
       cv.removeEventListener('click', onPick)
+      // M32:离开星空前记下相机位姿与选中星(仅用户真动过视角时写;回星空时读回)
+      if (interactedRef.current) {
+        try {
+          sessionStorage.setItem(
+            SKY_VIEW_KEY,
+            serializeSkyView({
+              cameraPos: [camera.position.x, camera.position.y, camera.position.z],
+              controlsTarget: [controls.target.x, controls.target.y, controls.target.z],
+              selectedId: selectedIdRef.current,
+            }),
+          )
+        } catch {
+          /* 存储不可用 → 放弃保存,下次进星空用默认视角 */
+        }
+      }
       controls.dispose()
       geo.dispose()
       mat.dispose()

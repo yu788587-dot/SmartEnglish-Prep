@@ -449,6 +449,7 @@
     },
     "detail": {
       "back": "单词本",
+      "backToSky": "返回星空",
       "backToMother": "返回母词",
       "notFound": "找不到这个词,可能已被删除。",
       "removed": "这个词已被移除。",
