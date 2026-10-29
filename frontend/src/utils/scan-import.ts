@@ -25,6 +25,7 @@ import type {
 } from '@/db/types'
 import { parseAnswersFromPages, toAnswerItems } from '@/utils/answer-sheet'
 import { LEGACY_DEFAULT_EXAM_TYPE } from '@/utils/exam-domain'
+import { normalizeWord } from '@/utils/lexicon'
 import { wordKey } from '@/utils/words'
 import type { ImportWrite } from '@/utils/import-job'
 
@@ -69,6 +70,63 @@ export function linesToWordRows(text: string): WordRow[] {
   return rows
 }
 
+/* ————— 词头驱动解析(M38:词汇书/教材版式)————— */
+
+/** `ocr-layout.HeadwordCandidate` 的最小结构需求(避免导入链依赖几何类型)。 */
+export interface HeadwordLike {
+  word: string
+  normalized: string
+}
+
+const POS_HEAD = /^(?:n|v|vt|vi|a|ad|adj|adv|prep|conj|pron|num|int)\b/
+
+/** 剥除 IPA 音标片段(tesseract 无 IPA 能力,音标行必乱码,严禁进词条)。 */
+function stripIpa(s: string): string {
+  return s
+    .replace(/\/[^/\s][^/]*\//g, ' ') // 成对 /.../
+    .replace(/\/[^\s/]*/g, ' ') // 未闭合残段 /məʊ...
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+/**
+ * 词头清单 → 词条行。对每个词头,在校对后的文本里定位其所在行
+ * (行首 token 归一一致);释义取同行剩余,剩余为空时取下一行
+ * (须含中文或以词性缩写开头)。词头行被用户删掉则跳过(尊重校对结果)。
+ */
+export function headwordsToWordRows(
+  headwords: readonly HeadwordLike[],
+  text: string,
+): WordRow[] {
+  const lines = text.replace(/\r/g, '').split('\n')
+  const rows: WordRow[] = []
+  const seen = new Set<string>()
+  for (const hw of headwords) {
+    const word = hw.word.replace(/[^A-Za-z'\-]/g, '').slice(0, 80)
+    if (!word) continue
+    const key = wordKey(word)
+    if (seen.has(key)) continue
+    const idx = lines.findIndex((l) => {
+      const t = l.trim()
+      if (!t) return false
+      const token = t.split(/\s+/)[0]
+      return normalizeWord(token.split('/')[0]) === hw.normalized
+    })
+    if (idx < 0) continue
+    let meaning: string | undefined
+    const sameLine = stripIpa(lines[idx].trim().replace(/^[^\s]+/, '')).replace(/^[—–:：,，、;\s]+/, '')
+    if (sameLine.length >= 2) {
+      meaning = sameLine
+    } else {
+      const next = stripIpa((lines[idx + 1] ?? '').trim()).replace(/^[—–:：,，、;\s]+/, '')
+      if (next && (/[\u4e00-\u9fff]/.test(next) || POS_HEAD.test(next))) meaning = next
+    }
+    seen.add(key)
+    rows.push({ word, meaning: meaning?.slice(0, 120) })
+  }
+  return rows
+}
+
 /* ————— 写入构建(纯,existing 显式传入以便单测) ————— */
 
 export interface WordsBuildResult {
@@ -78,18 +136,25 @@ export interface WordsBuildResult {
   rows: WordRow[]
 }
 
-/** 目标 = 单词本:每行一个新 Note;与 existing 同名(忽略大小写)的行跳过。 */
+/**
+ * 目标 = 单词本:每行一个新 Note;与 existing 同名(忽略大小写)的行跳过。
+ * M38:`pageHeadwords` 给定时该页走「词头驱动」通道(词汇书双栏版式逐行正则
+ * 不命中);未给定的页保持 `linesToWordRows` 逐行解析(单词表/手写清单)。
+ */
 export function buildWordsWrites(
   pagesText: string[],
   existing: readonly Pick<Note, 'word'>[],
   now: string,
+  pageHeadwords?: (readonly HeadwordLike[] | undefined)[],
 ): WordsBuildResult {
   const existingKeys = new Set(existing.map((n) => wordKey(n.word)))
   const writes: ImportWrite[] = []
   const rows: WordRow[] = []
   let skipped = 0
-  for (const text of pagesText) {
-    for (const row of linesToWordRows(text)) {
+  pagesText.forEach((text, i) => {
+    const hw = pageHeadwords?.[i]
+    const parsed = hw && hw.length > 0 ? headwordsToWordRows(hw, text) : linesToWordRows(text)
+    for (const row of parsed) {
       const key = wordKey(row.word)
       if (existingKeys.has(key)) {
         skipped += 1
@@ -113,7 +178,7 @@ export function buildWordsWrites(
       rows.push(row)
       writes.push({ table: 'notes', id: note.id, after: note })
     }
-  }
+  })
   return { writes, skipped, rows }
 }
 
@@ -229,6 +294,8 @@ export function buildScanImport(
   now: string,
   existingWords: readonly Pick<Note, 'word'>[] = [],
   examType: ExamType = LEGACY_DEFAULT_EXAM_TYPE,
+  /** M38:与 batch.pages 同序的词头清单(有则该页走词头驱动通道,无则逐行解析) */
+  pageHeadwords?: (readonly HeadwordLike[] | undefined)[],
 ): ScanImportBuild {
   const targetLabel: Record<ScanTarget, string> = {
     words: '单词本',
@@ -238,7 +305,14 @@ export function buildScanImport(
   }
   const writes: ImportWrite[] = []
   if (target === 'words') {
-    writes.push(...buildWordsWrites(batch.pages.map((p) => p.editedText), existingWords, now).writes)
+    writes.push(
+      ...buildWordsWrites(
+        batch.pages.map((p) => p.editedText),
+        existingWords,
+        now,
+        pageHeadwords,
+      ).writes,
+    )
   } else if (target === 'paper') {
     writes.push(...buildPaperWrites(batch, now, examType).writes)
   } else if (target === 'answer') {

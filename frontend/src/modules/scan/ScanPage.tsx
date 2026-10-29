@@ -27,6 +27,13 @@ import {
   suggestCorrections,
   type CorrectionSuggestion,
 } from '@/utils/ocr-postprocess'
+import type { HeadwordCandidate } from '@/utils/ocr-layout'
+import { getLexicon, type Lexicon } from '@/utils/lexicon'
+import {
+  buildCandidateIndex,
+  suggestLexiconCorrections,
+  type CandidateIndex,
+} from '@/utils/word-correction'
 import { buildScanImport, type ScanTarget } from '@/utils/scan-import'
 import { runImport } from '@/utils/import-job'
 import { useCurrentDomain } from '@/stores/domain'
@@ -58,6 +65,8 @@ interface PageState {
   lowWords: OcrWord[]
   /** 词典命中的替换建议(只建议不自动改) */
   suggestions: CorrectionSuggestion[]
+  /** M38:版面后处理提取的词头候选(词汇书/教材版式;单词本导入走词头通道) */
+  headwords: HeadwordCandidate[]
   /** 当前在图上高亮的低置信词下标(-1 = 无) */
   activeWord: number
 }
@@ -100,6 +109,24 @@ async function buildDictionary(pageWords: readonly OcrWord[]): Promise<Set<strin
     }
   }
   return dict
+}
+
+/** M38:内置词表 + 编辑距离候选索引(首次扫描后常驻;失败不影响识别主链路)。 */
+let lexiconCache: Promise<{ lexicon: Lexicon; index: CandidateIndex } | null> | null = null
+function getLexiconIndex() {
+  lexiconCache ??= getLexicon()
+    .then((lexicon) => ({ lexicon, index: buildCandidateIndex(lexicon.words()) }))
+    .catch(() => null)
+  return lexiconCache
+}
+
+/** 合并两路纠错建议:同 (行, 原词) 去重,词典路(用户生词/本页高置信)优先。 */
+function mergeSuggestions(
+  dict: CorrectionSuggestion[],
+  lex: CorrectionSuggestion[],
+): CorrectionSuggestion[] {
+  const seen = new Set(dict.map((s) => `${s.lineIndex} ${s.original.toLowerCase()}`))
+  return [...dict, ...lex.filter((s) => !seen.has(`${s.lineIndex} ${s.original.toLowerCase()}`))]
 }
 
 export default function ScanPage() {
@@ -163,6 +190,7 @@ export default function ScanPage() {
           lowLines: [],
           lowWords: [],
           suggestions: [],
+          headwords: [],
           activeWord: -1,
         },
       ])
@@ -212,11 +240,14 @@ export default function ScanPage() {
       const cleaned = cleanOcrText(result.text, { lang: lang === 'eng' ? 'eng' : 'mixed' })
       const cleanedLines = cleaned.split('\n')
       const confidences = alignedLineConfidences(result.lines, cleanedLines.length)
+      const lineInputs = cleanedLines.map((text, i) => ({ text, confidence: confidences[i] ?? 0 }))
       const dictionary = await buildDictionary(result.words)
-      const suggestions = suggestCorrections(
-        cleanedLines.map((text, i) => ({ text, confidence: confidences[i] ?? 0 })),
-        dictionary,
-      )
+      const dictSuggestions = suggestCorrections(lineInputs, dictionary)
+      // M38:词表编辑距离通道(词典覆盖不到的新词也能给候选;失败静默跳过)
+      const lexicon = await getLexiconIndex()
+      const lexSuggestions = lexicon
+        ? suggestLexiconCorrections(lineInputs, lexicon.lexicon, lexicon.index)
+        : []
       patchPage(pageId, {
         status: 'done',
         progress: 1,
@@ -225,7 +256,8 @@ export default function ScanPage() {
         editedText: cleaned,
         lowLines: result.lines.filter((l) => l.confidence < LOW_CONFIDENCE),
         lowWords: result.words.filter((w) => w.confidence < LOW_CONFIDENCE).slice(0, 40),
-        suggestions,
+        suggestions: mergeSuggestions(dictSuggestions, lexSuggestions),
+        headwords: result.headwords ?? [],
         activeWord: -1,
       })
     } catch {
@@ -328,6 +360,8 @@ export default function ScanPage() {
         new Date().toISOString(),
         existingWords,
         defaultExamTypeOfDomain(domain),
+        // M38:词头通道 —— 按批次页序对齐当前运行态的词头清单(页被删则回落逐行解析)
+        theBatch.pages.map((bp) => pages.find((p) => p.id === bp.id)?.headwords),
       )
       if (target === 'words') {
         const dataRows = build.writes.filter((w) => w.table === 'notes').length
@@ -551,6 +585,9 @@ export default function ScanPage() {
                             <code>{s.original}</code>
                             <span className="scan-suggestion-arrow">→</span>
                             <code>{s.suggestion}</code>
+                            <span className="scan-suggestion-src">
+                              {t(s.reason === 'lexicon' ? 'scan.suggestionSrcLexicon' : 'scan.suggestionSrcDict')}
+                            </span>
                             <Button size="small" type="link" onClick={() => applyOne(p.id, s)}>
                               {t('scan.applySuggestion')}
                             </Button>
@@ -563,6 +600,20 @@ export default function ScanPage() {
                         )}
                       </div>
                     )}
+                  </div>
+                )}
+                {p.status === 'done' && target === 'words' && p.headwords.length > 0 && (
+                  <div className="scan-headwords">
+                    <span className="scan-word-label">
+                      {t('scan.headwordsTitle', { n: p.headwords.length })}
+                    </span>
+                    <div className="scan-headword-chips">
+                      {p.headwords.slice(0, 20).map((h, i) => (
+                        <span key={i} className="scan-headword-chip" title={h.word}>
+                          {h.word}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {p.status === 'done' && (

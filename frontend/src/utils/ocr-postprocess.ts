@@ -82,8 +82,8 @@ export interface CorrectionSuggestion {
   lineIndex: number
   original: string
   suggestion: string
-  /** 命中依据(词典命中才给建议) */
-  reason: 'dictionary'
+  /** 命中依据:'dictionary' = 用户生词/本页高置信词 + 易混对;'lexicon' = 内置词表编辑距离 */
+  reason: 'dictionary' | 'lexicon'
 }
 
 function replaceAll(token: string, from: string, to: string): string | null {

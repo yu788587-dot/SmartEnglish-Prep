@@ -17,6 +17,12 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js'
 import workerUrl from 'tesseract.js/dist/worker.min.js?url'
 import { makeOcrVariants, type OcrVariant } from './image-preprocess'
+import {
+  extractHeadwords,
+  findColumnSplit,
+  reorderForReading,
+  type HeadwordCandidate,
+} from './ocr-layout'
 
 export interface OcrSegment {
   text: string
@@ -53,6 +59,10 @@ export interface OcrPageResult {
   segments: OcrSegment[]
   lines: OcrLine[]
   words: OcrWord[]
+  /** M38:版面后处理检测到的词头候选(行首大字 token,词汇书/教材版式) */
+  headwords?: HeadwordCandidate[]
+  /** M38:是否命中双栏装订缝(重排生效);未命中/未处理后处理时为 false */
+  columnsDetected?: boolean
 }
 
 /** 低置信阈值:低于它的片段在校对页标黄提示重点校对。 */
@@ -278,6 +288,37 @@ function voteRoutes(routes: RouteResult[]): OcrPageResult {
   }
 }
 
+/* ————— 版面后处理(M38:双栏重排 + 词头提取) ————— */
+
+/**
+ * 识别结果的版面后处理(纯函数,可单测):
+ * 1) 双栏重排 —— tesseract 的 SINGLE_BLOCK/PSM3 没有「列」概念,词汇书这类
+ *    双栏密排页会把左栏英文 + 右栏中文拼进同一视觉行,阅读序全乱;
+ *    命中装订缝则改为「先左栏后右栏」,未命中**原样返回**(单栏材料零回归)。
+ * 2) 词头提取 —— 行首 token + 行高显著大于正文中位高(词汇书词头为大字),
+ *    供单词本导入走「词条清单」通道,不再依赖逐行正则碰运气。
+ * 词表不参与此阶段(几何判定),词表只在纠错建议环节做门控。
+ */
+export function applyLayoutPostprocess(result: OcrPageResult): OcrPageResult {
+  const lines = result.lines
+  if (lines.length < 6) return { ...result, headwords: [], columnsDetected: false }
+  const pageWidth = lines.reduce((m, l) => Math.max(m, l.bbox.x1), 0)
+  const split = findColumnSplit(lines, pageWidth)
+  const reordered = reorderForReading(lines, pageWidth)
+  const headwords = extractHeadwords(
+    reordered.map((l) => ({ text: l.text, bbox: l.bbox, confidence: l.confidence })),
+    { pageWidth, columnSplit: split },
+  )
+  return {
+    ...result,
+    text: reordered.map((l) => l.text).join('\n'),
+    lines: reordered,
+    segments: reordered.map(({ text, confidence: c }) => ({ text, confidence: c })),
+    headwords,
+    columnsDetected: split !== null,
+  }
+}
+
 /* ————— 公开入口 ————— */
 
 /**
@@ -316,7 +357,7 @@ export async function recognizeVariants(
         )
       }
     }
-    const result = voteRoutes(routes)
+    const result = applyLayoutPostprocess(voteRoutes(routes)) // M38:双栏重排 + 词头提取
     opts.onProgress?.(1)
     return result
   } finally {

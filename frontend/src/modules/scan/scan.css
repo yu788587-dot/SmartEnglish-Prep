@@ -178,6 +178,34 @@
 .scan-suggestion-arrow {
   color: var(--ink-tertiary);
 }
+.scan-suggestion-src {
+  font-size: 10.5px;
+  color: var(--ink-tertiary);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
+/* M38:词头清单(词汇书/教材版式识别出的词条) */
+.scan-headwords {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.scan-headword-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.scan-headword-chip {
+  background: var(--paper);
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
 
 .scan-proof {
   width: 100%;

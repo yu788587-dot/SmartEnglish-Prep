@@ -47,6 +47,8 @@ interface BenchScenario {
   lines: string[]
   /** 渲染一张带指定退化的页面图 */
   render: () => HTMLCanvasElement
+  /** M38:词头真值(双栏词汇书场景);识别命中数单独成列 */
+  headwords?: string[]
 }
 
 interface BenchRow {
@@ -66,6 +68,8 @@ interface BenchRow {
   sample: string
   /** 清洗前的原始识别文本(截断;诊断用) */
   rawSample: string
+  /** M38:词头召回(如 "9/10");非词汇书场景为 undefined */
+  headwordRecall?: string
   /** M31 诊断列:渲染原图(未预处理)上的噪点水平估计(0–1) */
   noiseLevel?: number
   /** M31 诊断列:「去阴影(含按需去噪)、未纠偏」状态下管线会应用的倾角(度) */
@@ -441,6 +445,54 @@ async function probeSkew(blob: Blob): Promise<SkewProbe> {
 
 /* ————— 场景 ————— */
 
+/* M38:双栏词汇书场景 —— 模拟真实样张 `单词-六级词汇书.jpg` 的版式:
+ * 两栏密排、词头行(大字 + IPA)与释义行交替,目标验证「重排 + 词头提取」链路。
+ * 真值行序 = 阅读序(左栏自上而下 → 右栏);词头真值单独成列统计召回。 */
+const WORDBOOK_LEFT: Array<[string, string, string]> = [
+  ['motion /ˈməʊʃn/', 'n. ①运动,移动 ②动作', '记 mot(移动)+-ion(n.)'],
+  ['motive /ˈməʊtɪv/', 'n. 动机,目的', '考 ulterior motive 别有用心'],
+  ['motivate /ˈməʊtɪveɪt/', 'vt. ①激励,激发', '考 promote mental health'],
+  ['promote /prəˈməʊt/', 'vt. ①促进 宣传 ③提升', '记 pro-(向前)+mot(移动)+-e'],
+  ['remote /rɪˈməʊt/', 'a. ①(时间)久远的', '记 re-(=back)+mot(移动)+-e'],
+  ['automate /ˈɔːtəmeɪt/', 'vt. 使自动化', '记 auto-(=self 自)+mat(动)+-e'],
+]
+const WORDBOOK_RIGHT: Array<[string, string, string]> = [
+  ['automatic /ˌɔːtəˈmætɪk/', 'a. ①自动的 ②无意识的', '派 automatically ad. 自动地'],
+  ['mobile /ˈməʊbaɪl/', 'a. ①非固定的,可移动的', '考 mobile device 移动设备'],
+  ['mobilize /ˈməʊbəlaz/', 'vt. 调动,调用', '记 mobil(e)(可移动的)+-ize'],
+  ['mob /mɒb/', 'n. ①(成群的)暴徒', '例 They were surrounded by the mob'],
+]
+const WORDBOOK_LINES = [...WORDBOOK_LEFT, ...WORDBOOK_RIGHT].flat()
+const WORDBOOK_HEADWORDS = [
+  'motion', 'motive', 'motivate', 'promote', 'remote', 'automate',
+  'automatic', 'mobile', 'mobilize', 'mob',
+]
+
+function renderWordbook(): HTMLCanvasElement {
+  const c = makeCanvas(PAGE_W, PAGE_H)
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H)
+  ctx.textBaseline = 'top'
+  const drawCol = (x: number, entries: Array<[string, string, string]>) => {
+    let y = 140
+    for (const [head, b1, b2] of entries) {
+      ctx.fillStyle = '#101010'
+      ctx.font = 'bold 40px Georgia, "Times New Roman", serif'
+      ctx.fillText(head, x, y)
+      y += 54
+      ctx.font = '24px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+      ctx.fillText(b1, x, y)
+      y += 36
+      ctx.fillText(b2, x, y)
+      y += 36 + 28
+    }
+  }
+  drawCol(70, WORDBOOK_LEFT)
+  drawCol(PAGE_W / 2 + 40, WORDBOOK_RIGHT)
+  return c
+}
+
 const SCENARIOS: BenchScenario[] = [
   { name: 'clean-words', lines: WORDS, render: () => renderPage(WORDS) },
   { name: 'clean-sentences', lines: SENTENCES, render: () => renderPage(SENTENCES) },
@@ -466,6 +518,7 @@ const SCENARIOS: BenchScenario[] = [
   },
   { name: 'dense-num-hyphen', lines: DENSE, render: () => renderPage(DENSE, { fontPx: 24 }) },
   { name: 'mixed-cn-en', lines: MIXED_CN, render: () => renderPage(MIXED_CN) },
+  { name: 'wordbook-2col', lines: WORDBOOK_LINES, headwords: WORDBOOK_HEADWORDS, render: renderWordbook },
 ]
 
 /* ————— 指标 ————— */
@@ -602,6 +655,13 @@ async function runScenario(opts: RunOpts, scenario: BenchScenario): Promise<Benc
     lineCount: result.lines.length,
     sample: text.replace(/\n/g, ' | ').slice(0, 160),
     rawSample: result.text.replace(/\n/g, ' | ').slice(0, 200),
+    headwordRecall: scenario.headwords
+      ? (() => {
+          const found = new Set((result.headwords ?? []).map((h) => h.normalized))
+          const hit = scenario.headwords!.filter((w) => found.has(w.toLowerCase())).length
+          return `${hit}/${scenario.headwords!.length}`
+        })()
+      : undefined,
     noiseLevel,
     skewDeg: skew.gated,
     skewRaw: skew.raw,
@@ -628,7 +688,7 @@ function renderTable() {
       (r) =>
         `<tr><td class="name">${r.name}</td><td>${(r.cer * 100).toFixed(1)}%</td><td>${(
           r.wer * 100
-        ).toFixed(1)}%</td><td>${r.confidence.toFixed(1)}</td><td>${
+        ).toFixed(1)}%</td><td>${r.headwordRecall ?? '—'}</td><td>${r.confidence.toFixed(1)}</td><td>${
           r.noiseLevel === undefined ? '—' : `${(r.noiseLevel * 100).toFixed(2)}%`
         }</td><td>${r.skewDeg === undefined ? '—' : `${r.skewDeg.toFixed(2)}°`}</td><td>${
           r.skewRaw === undefined
@@ -639,7 +699,7 @@ function renderTable() {
         }</td><td>${r.ocrMs}</td><td>${r.totalMs}</td></tr>`,
     )
     .join('')
-  tableEl.innerHTML = `<table><thead><tr><th class="name">场景</th><th>CER</th><th>WER</th><th>置信度</th><th>噪点水平</th><th>倾角</th><th>原始倾角·增益·行峰</th><th>预处理ms</th><th>OCR ms</th><th>总 ms</th></tr></thead><tbody>${rows}</tbody></table>`
+  tableEl.innerHTML = `<table><thead><tr><th class="name">场景</th><th>CER</th><th>WER</th><th>词头召回</th><th>置信度</th><th>噪点水平</th><th>倾角</th><th>原始倾角·增益·行峰</th><th>预处理ms</th><th>OCR ms</th><th>总 ms</th></tr></thead><tbody>${rows}</tbody></table>`
 }
 
 /** 矩阵配置 v3:deskew 置信门限 + 锐化减半后的「语言/去噪」对照(单路,12 场景)。 */

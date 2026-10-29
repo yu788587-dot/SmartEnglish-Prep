@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { linesToWordRows, buildWordsWrites, buildScanImport, buildAnswerWrites } from './scan-import'
+import {
+  linesToWordRows,
+  headwordsToWordRows,
+  buildWordsWrites,
+  buildScanImport,
+  buildAnswerWrites,
+} from './scan-import'
 import type { ScanBatch } from '@/db/types'
 
 describe('linesToWordRows', () => {
@@ -171,5 +177,55 @@ describe('buildScanImport', () => {
     expect(items.map((i) => i.number)).toEqual(['1', '2'])
     expect(new Set(items.map((i) => i.id)).size).toBe(2)
     expect(sheetId).toBeTruthy()
+  })
+})
+
+describe('headwordsToWordRows(M38 词头驱动)', () => {
+  const hw = (word: string) => ({ word, normalized: word.toLowerCase() })
+
+  it('词头行只剩 IPA 时,释义取下一行(词性/中文),音标不进词条', () => {
+    const text = 'motion¹ /ˈməʊʃn/\nn. ①运动,移动 ②动作\n记 mot(移动)+-ion(n.)'
+    const rows = headwordsToWordRows([hw('motion')], text)
+    expect(rows).toEqual([{ word: 'motion', meaning: 'n. ①运动,移动 ②动作' }])
+  })
+
+  it('同行有释义时优先取同行(剥音标)', () => {
+    const text = "promote /prəˈməʊt/ 促进,宣传\n考 promote health"
+    const rows = headwordsToWordRows([hw('promote')], text)
+    expect(rows[0].word).toBe('promote')
+    expect(rows[0].meaning).toBe('促进,宣传')
+  })
+
+  it('词头行被用户删掉 → 跳过(尊重校对结果)', () => {
+    const rows = headwordsToWordRows([hw('ghost')], 'apple 苹果\npear 梨')
+    expect(rows).toEqual([])
+  })
+
+  it('下一行非释义行(无中文且非词性开头)不取', () => {
+    const text = 'remote /rɪˈməʊt/\n3) root mot to mat'
+    const rows = headwordsToWordRows([hw('remote')], text)
+    expect(rows[0]).toEqual({ word: 'remote', meaning: undefined })
+  })
+
+  it('按 wordKey 去重;变体拼写词头(mobilize/-ise)取主干', () => {
+    const text = 'mobilize/-ise /ˈməʊbəlaɪz/\nvt. 调动,调用\nMobilize 重复行'
+    const rows = headwordsToWordRows([hw('mobilize'), hw('Mobilize')], text)
+    expect(rows.length).toBe(1)
+    expect(rows[0].word).toBe('mobilize')
+    expect(rows[0].meaning).toBe('vt. 调动,调用')
+  })
+
+  it('buildWordsWrites:给 pageHeadwords 的页走词头通道,未给的页走逐行通道', () => {
+    const vocabPage = 'motion¹ /ˈməʊʃn/\nn. 运动,移动'
+    const listPage = 'expand 扩大\nderive 派生'
+    const result = buildWordsWrites([vocabPage, listPage], [], '2026-10-29T00:00:00Z', [
+      [{ word: 'motion', normalized: 'motion' }],
+      undefined,
+    ])
+    expect(result.writes.length).toBe(3)
+    const words = result.rows.map((r) => r.word)
+    expect(words).toEqual(['motion', 'expand', 'derive'])
+    // 逐行通道对词汇书页解析不出 motion 行(行首 token 带音标上标),词头通道才行
+    expect(linesToWordRows(vocabPage).length).toBe(0)
   })
 })
