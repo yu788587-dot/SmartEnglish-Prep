@@ -44,7 +44,7 @@ import './sky.css'
 const NODE_CAP = 800
 const RELAX_ITERS = 60
 /** 静态细星数量(计划区间 300–800) */
-const STAR_COUNT = 600
+const STAR_COUNT = 900 // M37:600 → 900,背景星增密(仍是 1 个 draw call)
 /** 入场点亮时长 */
 const REVEAL_MS = 600
 /** 节点屏上尺寸区间(px,以初始相机距离为基准) */
@@ -145,7 +145,7 @@ function buildStars(radius: number): { positions: Float32Array; sizes: Float32Ar
     positions[i * 3] = Math.cos(theta) * r * shell
     positions[i * 3 + 1] = u * shell
     positions[i * 3 + 2] = Math.sin(theta) * r * shell
-    sizes[i] = (1.4 + Math.random() * 1.8) * pxToWorld // M33:屏上约 1.4–3.2px
+    sizes[i] = (1.8 + Math.random() * 2.0) * pxToWorld // M37:1.4–3.2 → 1.8–3.8 CSS px(DPR 修正后按 CSS px 兑现)
     phases[i] = Math.random() * Math.PI * 2
   }
   return { positions, sizes, phases }
@@ -291,6 +291,7 @@ export default function SkyPage() {
       uniforms: {
         uFocus: { value: restoredFocus }, // M32:回星空时高亮上次选中的星
         uReveal: { value: 0 },
+        uDpr: { value: renderer.getPixelRatio() }, // M37:gl_PointSize 单位是帧缓冲像素,乘 DPR 让设计尺寸按 CSS px 兑现
       },
       vertexShader: `
         attribute float aSize;
@@ -299,6 +300,7 @@ export default function SkyPage() {
         attribute float aIndex;
         uniform float uFocus;
         uniform float uReveal;
+        uniform float uDpr;
         varying vec3 vColor;
         varying float vBright;
         varying float vFocus;
@@ -311,7 +313,8 @@ export default function SkyPage() {
           float dim = vFocus < -0.5 ? 1.0 : (vFocus > 0.5 ? 1.0 : 0.72); // 有焦点时其余微降亮
           vBright = aBright * dim * reveal;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(aSize * (300.0 / -mv.z) * sizeMul * (0.8 + 0.2 * reveal), 1.5, 56.0);
+          // M37:乘 uDpr 修正「帧缓冲像素 vs CSS 像素」单位错配(手机上星星曾只有设计尺寸的一半);clamp 上下限同步换算为 CSS px 语义
+          gl_PointSize = clamp(aSize * (300.0 / -mv.z) * sizeMul * (0.8 + 0.2 * reveal) * uDpr, 2.0 * uDpr, 56.0 * uDpr);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -349,17 +352,20 @@ export default function SkyPage() {
         uTime: { value: 0 },
         uReveal: { value: 0 },
         uColor: { value: colStar },
+        uDpr: { value: renderer.getPixelRatio() }, // M37:同主星,DPR 单位修正
       },
       vertexShader: `
         attribute float aSize;
         attribute float aPhase;
         uniform float uTime;
         uniform float uReveal;
+        uniform float uDpr;
         varying float vBright;
         void main() {
           vBright = (0.80 + 0.20 * sin(uTime * 0.9 + aPhase)) * uReveal; // M33:抬高亮度下限
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(aSize * (300.0 / -mv.z), 1.0, 8.0);
+          // M37:乘 uDpr 修正单位错配;下限 1.5 CSS px,避免亚像素点被平均掉(「看不到星星」主因)
+          gl_PointSize = clamp(aSize * (300.0 / -mv.z) * uDpr, 1.5 * uDpr, 8.0 * uDpr);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -525,6 +531,10 @@ export default function SkyPage() {
       mat.uniforms.uReveal.value = reveal
       starMat.uniforms.uReveal.value = reveal
       starMat.uniforms.uTime.value = (t - t0) / 1000
+      // M37:跟随 renderer 的实际 pixelRatio(含低帧降级回 1 的情况),星星尺寸始终按 CSS px 兑现
+      const dpr = renderer.getPixelRatio()
+      mat.uniforms.uDpr.value = dpr
+      starMat.uniforms.uDpr.value = dpr
       if (lineMat) lineMat.opacity = 0.36 * reveal // M33:微提
       controls.update()
       renderer.render(scene, camera)

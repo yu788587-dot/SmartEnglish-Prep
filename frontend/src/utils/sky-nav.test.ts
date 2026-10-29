@@ -1,11 +1,23 @@
 import { describe, it, expect } from 'vitest'
 import {
   parseSkyView,
+  resolveWordDetailFrom,
   serializeSkyView,
   wordDetailFrom,
   wordDetailNavOptions,
+  SKY_VIEW_KEY,
   type SkyView,
 } from './sky-nav'
+
+/** 注入式 storage:固定返回 raw,或模拟抛错。 */
+function fakeStorage(raw: string | null, throws = false): Pick<Storage, 'getItem'> {
+  return {
+    getItem: () => {
+      if (throws) throw new Error('SecurityError: storage disabled')
+      return raw
+    },
+  }
+}
 
 describe('wordDetailFrom', () => {
   it('来自星空返回 sky,其余一律回落单词本', () => {
@@ -85,5 +97,47 @@ describe('serializeSkyView / parseSkyView', () => {
         JSON.stringify({ cameraPos: [1, 2, 3], controlsTarget: [1, 2, 3], selectedId: '' }),
       )?.selectedId,
     ).toBeNull()
+  })
+})
+
+describe('resolveWordDetailFrom(M36 刷新兜底)', () => {
+  const view = (selectedId: string | null): string =>
+    serializeSkyView({ cameraPos: [0, 0, 10], controlsTarget: [0, 0, 0], selectedId })
+
+  it('路由 state 优先:带 from=sky 直接判星空,不读 storage', () => {
+    expect(resolveWordDetailFrom({ from: 'sky' }, 'note-1', fakeStorage(null))).toBe('sky')
+    // state 与快照矛盾时仍以 state 为准
+    expect(
+      resolveWordDetailFrom({ from: 'sky' }, 'note-1', fakeStorage(view('other'))),
+    ).toBe('sky')
+  })
+
+  it('无 state 但快照 selectedId 与当前词一致 → 星空来源(刷新兜底)', () => {
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage(view('note-42')))).toBe('sky')
+    expect(resolveWordDetailFrom({}, 'note-42', fakeStorage(view('note-42')))).toBe('sky')
+  })
+
+  it('快照 selectedId 与当前词不一致 / 无选中星 / 无快照 → 回落单词本', () => {
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage(view('other')))).toBe('words')
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage(view(null)))).toBe('words')
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage(null))).toBe('words')
+  })
+
+  it('快照 JSON 损坏 / 向量非法 → 静默回落单词本,不抛错', () => {
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage('{oops'))).toBe('words')
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage('123'))).toBe('words')
+    expect(
+      resolveWordDetailFrom(undefined, 'note-42', fakeStorage(JSON.stringify({ cameraPos: [1, 2] }))),
+    ).toBe('words')
+  })
+
+  it('storage 抛错(隐私模式)→ 回落单词本;currentId 缺失 → 不读 storage', () => {
+    expect(resolveWordDetailFrom(undefined, 'note-42', fakeStorage(null, true))).toBe('words')
+    expect(resolveWordDetailFrom(undefined, undefined, fakeStorage(view('note-42')))).toBe('words')
+    expect(resolveWordDetailFrom(undefined, '', fakeStorage(view('note-42')))).toBe('words')
+  })
+
+  it('SKY_VIEW_KEY 与视角快照读写共用同一键', () => {
+    expect(SKY_VIEW_KEY).toBe('sep.sky.state')
   })
 })

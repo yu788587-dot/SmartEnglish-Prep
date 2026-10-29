@@ -37,6 +37,32 @@ export function wordDetailNavOptions(from: WordDetailFrom): { state?: { from: 's
   return from === 'sky' ? { state: { from: 'sky' } } : {}
 }
 
+/**
+ * M36:「返回来源」解析,带**刷新兜底**。
+ *
+ * 路由 state 优先(正常 SPA 跳转都带);详情页被刷新后 state 丢失,
+ * 退而读星空视角快照 `sep.sky.state` 的 `selectedId` —— 上次离开星空时
+ * 选中的星正是当前词,即判为星空来源。storage 注入式(默认 sessionStorage),
+ * 环境无 storage / 值损坏一律静默回落 'words',绝不抛错。
+ */
+export function resolveWordDetailFrom(
+  state: unknown,
+  currentId: string | undefined | null,
+  storage?: Pick<Storage, 'getItem'> | null,
+): WordDetailFrom {
+  if (wordDetailFrom(state) === 'sky') return 'sky'
+  if (!currentId) return 'words'
+  try {
+    const store =
+      storage ?? (typeof sessionStorage !== 'undefined' ? sessionStorage : null)
+    if (!store) return 'words'
+    const saved = parseSkyView(store.getItem(SKY_VIEW_KEY))
+    return saved?.selectedId && saved.selectedId === currentId ? 'sky' : 'words'
+  } catch {
+    return 'words'
+  }
+}
+
 function isVec3(v: unknown): v is [number, number, number] {
   return (
     Array.isArray(v) &&

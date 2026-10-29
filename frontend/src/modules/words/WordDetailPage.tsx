@@ -17,7 +17,7 @@ import type { Note, WordLink, WordRelation } from '@/db/types'
 import { saveWord, updateWord, wordKey } from '@/utils/words'
 import { gradeWord, isMastered } from '@/utils/srs'
 import { ensureLinksFor } from '@/utils/word-links'
-import { wordDetailFrom, wordDetailNavOptions } from '@/utils/sky-nav'
+import { resolveWordDetailFrom, wordDetailNavOptions } from '@/utils/sky-nav'
 import { cancelSpeech, listEnglishVoices, loadVoices, pickVoice, speakFailureKey, speakWord } from '@/utils/speech'
 import { useSettings } from '@/stores/settings'
 import WordFormModal from './WordFormModal'
@@ -66,12 +66,17 @@ export default function WordDetailPage() {
 
   // M32:「返回」按来源分层 —— 从星空点进来就回星空(优先回退历史,保住行星图那一步),
   // 否则维持原来的回单词本;从详情跳到详情(关系词/衍生词)一路透传来源。
-  const from = wordDetailFrom(location.state)
+  // M36:刷新后路由 state 丢失时,用星空视角快照(selectedId)兜底判来源;
+  // 历史不可回退(冷启动直达详情)时显式回 /sky,绝不空转。
+  const from = resolveWordDetailFrom(location.state, id)
   const backLabel = from === 'sky' ? t('words.detail.backToSky') : t('words.detail.back')
 
   function goBack(): void {
-    if (from === 'sky') navigate(-1)
-    else navigate('/words')
+    if (from === 'sky') {
+      const idx = (window.history.state as { idx?: number } | null)?.idx
+      if (typeof idx === 'number' && idx > 0) navigate(-1)
+      else navigate('/sky')
+    } else navigate('/words')
   }
 
   const note = useLiveQuery(() => (id ? db.notes.get(id) : undefined), [id])
