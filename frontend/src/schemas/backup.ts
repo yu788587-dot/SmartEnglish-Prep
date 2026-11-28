@@ -2,15 +2,16 @@ import { z } from 'zod'
 
 /** 备份文件与各表记录的 Zod Schema(执行计划 6.2)。导入必须"先校验、后写入"。 */
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 /**
  * 可导入的备份版本。
  * v2 起 notes 带音标/释义/SRS/墓碑;v3 起新增 wordLinks(单词关系);v4 起新增
  * answerSheets(答案库的结构性答案;页图片 Blob 不进备份);v5 起 passages /
- * translationExercises 带可选 examType(考试域分域,M30)。旧版归档仍须可读。
+ * translationExercises 带可选 examType(考试域分域,M30);v6 起 notes 带结构化
+ * 词条字段(senses/collocations/…/entryMeta,M39,全部 nullish)。旧版归档仍须可读。
  */
-export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, 3, 4, SCHEMA_VERSION] as const
+export const SUPPORTED_SCHEMA_VERSIONS = [1, 2, 3, 4, 5, SCHEMA_VERSION] as const
 export const APP_ID = 'SmartEnglish-Prep'
 
 const iso = z.string().min(1)
@@ -129,6 +130,37 @@ export const noteSchema = z.object({
   /** M13 新增:母词归属与关系抓取时间 */
   derivedOf: z.string().nullish(),
   linkFetchedAt: z.string().nullish(),
+  /** v6 新增(M39):结构化词条字段,全部可选;v1–v5 备份缺省 */
+  senses: z
+    .array(
+      z.object({
+        pos: z.string(),
+        meaningZh: z.string(),
+        meaningEn: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+  collocations: z.array(z.string()).nullish(),
+  phrases: z.array(z.string()).nullish(),
+  derivatives: z.array(z.string()).nullish(),
+  roots: z.array(z.string()).nullish(),
+  examples: z
+    .array(
+      z.object({
+        en: z.string(),
+        zh: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+  entryMeta: z
+    .object({
+      source: z.string(),
+      model: z.string().nullish(),
+      confidence: z.string().nullish(),
+      enrichedAt: z.string().nullish(),
+      pageTitle: z.string().nullish(),
+    })
+    .nullish(),
 })
 
 /** M13:单词关系。ai 与 manual 的来源不可被规则覆盖。 */
@@ -233,6 +265,7 @@ export const backupFileSchema = z.object({
     z.literal(2),
     z.literal(3),
     z.literal(4),
+    z.literal(5),
     z.literal(SCHEMA_VERSION),
   ]),
   exportedAt: iso,

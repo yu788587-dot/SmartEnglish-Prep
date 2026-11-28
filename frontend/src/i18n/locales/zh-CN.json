@@ -74,7 +74,72 @@
     "importedBadge": "已导入",
     "deleteBatchConfirm": "删除该批次(含页面图片)?",
     "defaultTitle": "扫描批次",
-    "hint": "提示:首次识别需联网下载 eng+chi_sim 语言包(约 15MB),之后缓存在本机、断网可用;识别结果是估算,低置信片段会标黄提示重点校对。"
+    "hint": "提示:首次识别需联网下载 eng+chi_sim 语言包(约 15MB),之后缓存在本机、断网可用;识别结果是估算,低置信片段会标黄提示重点校对。",
+    "vision": {
+      "toggle": "多模态识别",
+      "toggleHint": "云端整页理解,准确率远高于离线 OCR;每批确认后才外发",
+      "start": "多模态识别",
+      "needPages": "先拍摄或导入书页图片。",
+      "batchLimit": "单批最多 {{n}} 页,请分批识别。",
+      "notConfigured": "未配置 AI 服务。去「设置 → AI」填写 API Key,或关闭多模态开关走离线识别。",
+      "consentTitle": "确认外发识别",
+      "consentTarget": "将向 {{host}} 的模型 {{model}} 发送 {{n}} 页书页图片",
+      "consentUse": "用途:识别词条(单词 / 音标 / 词性 / 释义 / 搭配 / 词根 / 例句)",
+      "consentOnlyPages": "只发送当前批次的书页,不发送单词本、笔记或其他数据",
+      "consentExif": "图片在本机压缩并移除 EXIF(含拍摄地点)",
+      "consentNoStore": "应用不保存发送副本,不写入备份;只保留校验后的结构化字段",
+      "consentProvider": "服务商是否留存请求,取决于其隐私政策",
+      "consentOk": "开始识别(发送 {{n}} 页)",
+      "consentCancel": "取消",
+      "cachedNote": "另有 {{n}} 页已缓存命中,无需重复外发。",
+      "progress": "{{done}}/{{total}} 页",
+      "cancel": "取消",
+      "allFailed": "多模态识别全部失败,已可回退离线识别。",
+      "offlineBanner": "多模态识别不可用({{reason}})→ 可切换离线识别,准确率低,建议仅作词头参考",
+      "rerunOffline": "离线重试失败页",
+      "pageCached": "缓存命中",
+      "pageOk": "{{n}} 词条",
+      "pageFailed": "失败({{reason}})",
+      "reviewTitle": "识别结果 · 共 {{n}} 条,已选 {{m}} 条",
+      "selectAll": "全选",
+      "selectNone": "全不选",
+      "selectCard": "选择词条",
+      "removeCard": "删除词条",
+      "removeSense": "删除义项",
+      "addSense": "加义项",
+      "addManual": "手动加词",
+      "wordPh": "词头",
+      "meaningPh": "释义",
+      "listPh": "多项用逗号分隔",
+      "field": {
+        "collocations": "搭配",
+        "phrases": "短语",
+        "derivatives": "派生",
+        "roots": "词根"
+      },
+      "mergedPages": "{{n}} 页重复",
+      "reason": {
+        "exists": "已在单词本",
+        "low-confidence": "低置信",
+        "too-short": "过短",
+        "suspect": "疑似非词头"
+      },
+      "empty": "本批未识别到词条。可离线重试或手动加词。",
+      "noneSelected": "先勾选要导入的词条。",
+      "importSelected": "导入所选({{n}})",
+      "importDone": "已导入:新建 {{n}} 词,合并更新 {{m}} 词",
+      "backToCapture": "返回采集",
+      "fail": {
+        "not-configured": "未配置 AI",
+        "no-vision": "模型不支持图片输入,请更换多模态模型",
+        "rate-limit": "请求过限(429)",
+        "server": "服务端错误",
+        "json": "返回 JSON 解析失败",
+        "schema": "返回结构不符合约定",
+        "network": "网络错误",
+        "aborted": "已取消"
+      }
+    }
   },
   "search": {
     "title": "搜索 · 资料检索",
@@ -403,6 +468,7 @@
       "reading": "阅读",
       "writing": "写作",
       "translation": "翻译",
+      "scan": "扫描",
       "manual": "手动添加"
     },
     "stats": {
@@ -459,8 +525,25 @@
       "tabs": {
         "meaning": "释义",
         "example": "例句",
+        "structured": "词条",
         "derivatives": "衍生词",
         "collocations": "词组"
+      },
+      "structured": {
+        "senses": "义项",
+        "collocations": "搭配",
+        "phrases": "短语",
+        "roots": "词根词缀",
+        "examples": "例句",
+        "source": "词条来源",
+        "srcScanVision": "扫描识别",
+        "srcAi": "AI 补全",
+        "srcManual": "手动",
+        "conf": {
+          "high": "高置信",
+          "medium": "中置信",
+          "low": "低置信"
+        }
       },
       "meaning": {
         "phonetic": "音标",

@@ -74,7 +74,72 @@
     "importedBadge": "Imported",
     "deleteBatchConfirm": "Delete this batch (including page images)?",
     "defaultTitle": "Scan batch",
-    "hint": "Tip: the first run downloads eng+chi_sim packs (~15MB) online; they are cached locally afterwards and work offline. Recognition is an estimate — low-confidence segments are flagged for proofreading."
+    "hint": "Tip: the first run downloads eng+chi_sim packs (~15MB) online; they are cached locally afterwards and work offline. Recognition is an estimate — low-confidence segments are flagged for proofreading.",
+    "vision": {
+      "toggle": "Vision recognition",
+      "toggleHint": "Cloud whole-page understanding — far more accurate than offline OCR; uploaded only after per-batch confirmation",
+      "start": "Vision recognition",
+      "needPages": "Capture or import book pages first.",
+      "batchLimit": "At most {{n}} pages per batch — please split it.",
+      "notConfigured": "AI service is not configured. Fill in an API key under Settings → AI, or turn off vision mode to use offline OCR.",
+      "consentTitle": "Confirm upload",
+      "consentTarget": "{{n}} page image(s) will be sent to model {{model}} at {{host}}",
+      "consentUse": "Purpose: extract entries (word / IPA / POS / meanings / collocations / roots / examples)",
+      "consentOnlyPages": "Only the pages in this batch are sent — never your word book, notes, or other data",
+      "consentExif": "Images are compressed on-device with EXIF (incl. GPS) stripped",
+      "consentNoStore": "The app keeps no copy of what is sent and never writes it to backups; only verified structured fields are stored",
+      "consentProvider": "Whether the provider retains requests depends on its privacy policy",
+      "consentOk": "Start recognition (send {{n}})",
+      "consentCancel": "Cancel",
+      "cachedNote": "{{n}} page(s) already cached — no need to send again.",
+      "progress": "{{done}}/{{total}} pages",
+      "cancel": "Cancel",
+      "allFailed": "Vision recognition failed on every page — offline fallback is available.",
+      "offlineBanner": "Vision recognition unavailable ({{reason}}) → offline OCR can be used instead; accuracy is low, headwords only",
+      "rerunOffline": "Retry failed pages offline",
+      "pageCached": "Cached",
+      "pageOk": "{{n}} entries",
+      "pageFailed": "Failed ({{reason}})",
+      "reviewTitle": "Results · {{n}} entries, {{m}} selected",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "selectCard": "Select entry",
+      "removeCard": "Remove entry",
+      "removeSense": "Remove sense",
+      "addSense": "Add sense",
+      "addManual": "Add word manually",
+      "wordPh": "Headword",
+      "meaningPh": "Meaning",
+      "listPh": "Separate items with commas",
+      "field": {
+        "collocations": "Collocations",
+        "phrases": "Phrases",
+        "derivatives": "Derivatives",
+        "roots": "Roots"
+      },
+      "mergedPages": "{{n}} pages",
+      "reason": {
+        "exists": "In word book",
+        "low-confidence": "Low confidence",
+        "too-short": "Too short",
+        "suspect": "Suspect non-headword"
+      },
+      "empty": "No entries recognized in this batch. Retry offline or add words manually.",
+      "noneSelected": "Select entries to import first.",
+      "importSelected": "Import selected ({{n}})",
+      "importDone": "Imported: {{n}} created, {{m}} merged",
+      "backToCapture": "Back to capture",
+      "fail": {
+        "not-configured": "AI not configured",
+        "no-vision": "Model does not support image input — switch to a vision model",
+        "rate-limit": "Rate limited (429)",
+        "server": "Server error",
+        "json": "Response JSON parsing failed",
+        "schema": "Response schema mismatch",
+        "network": "Network error",
+        "aborted": "Cancelled"
+      }
+    }
   },
   "search": {
     "title": "Search · Resources",
@@ -403,6 +468,7 @@
       "reading": "Reading",
       "writing": "Writing",
       "translation": "Translation",
+      "scan": "Scan",
       "manual": "Manual"
     },
     "stats": {
@@ -459,8 +525,25 @@
       "tabs": {
         "meaning": "Meaning",
         "example": "Example",
+        "structured": "Entry",
         "derivatives": "Derivatives",
         "collocations": "Collocations"
+      },
+      "structured": {
+        "senses": "Senses",
+        "collocations": "Collocations",
+        "phrases": "Phrases",
+        "roots": "Roots & affixes",
+        "examples": "Examples",
+        "source": "Entry source",
+        "srcScanVision": "Scan recognition",
+        "srcAi": "AI enrichment",
+        "srcManual": "Manual",
+        "conf": {
+          "high": "High confidence",
+          "medium": "Medium confidence",
+          "low": "Low confidence"
+        }
       },
       "meaning": {
         "phonetic": "Phonetic",

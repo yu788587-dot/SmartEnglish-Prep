@@ -23,6 +23,9 @@ import type {
   PaperPage,
   ScanBatch,
 } from '@/db/types'
+import type { WordInput } from '@/utils/words'
+import type { PrescreenedEntry } from '@/utils/scan-vision-merge'
+import { buildNewWordNote, mergeWordEntries } from '@/utils/words'
 import { parseAnswersFromPages, toAnswerItems } from '@/utils/answer-sheet'
 import { LEGACY_DEFAULT_EXAM_TYPE } from '@/utils/exam-domain'
 import { normalizeWord } from '@/utils/lexicon'
@@ -272,6 +275,72 @@ export function buildAnswerWrites(
     items,
   }
   return { writes: [{ table: 'answerSheets', id: sheetId, after: sheet }], sheetId, items }
+}
+
+/* ————— M39:多模态词条导入(单词本) ————— */
+
+/** 勾选词条 → WordInput(结构化字段全量透传;合并语义由 words.ts 决定)。 */
+export function entryToWordInput(card: PrescreenedEntry, model?: string): WordInput {
+  const { entry } = card
+  return {
+    word: entry.word,
+    ...(entry.phonetic ? { phonetic: entry.phonetic } : {}),
+    senses: entry.senses,
+    ...(entry.collocations ? { collocations: entry.collocations } : {}),
+    ...(entry.phrases ? { phrases: entry.phrases } : {}),
+    ...(entry.derivatives ? { derivatives: entry.derivatives } : {}),
+    ...(entry.roots ? { roots: entry.roots } : {}),
+    ...(entry.examples ? { examples: entry.examples } : {}),
+    source: 'scan',
+    tags: ['scan'],
+    entryMeta: {
+      source: 'scan-vision',
+      ...(model ? { model } : {}),
+      confidence: entry.confidence,
+      enrichedAt: new Date().toISOString(),
+    },
+  }
+}
+
+export interface VisionImportBuild {
+  writes: ImportWrite[]
+  /** 命中已存在词条、走「只补空」合并的卡片数 */
+  mergedCount: number
+}
+
+/**
+ * 多模态识别结果 → 单词本写入(走 runImport 单事务 + 撤销快照)。
+ * 已存在的同名词按 mergeWordEntries「只补空」合并,不覆盖用户已填内容。
+ */
+export function buildVisionWordsWrites(
+  checked: readonly PrescreenedEntry[],
+  existing: readonly Note[],
+  now: string,
+  model?: string,
+): VisionImportBuild {
+  const byKey = new Map(existing.map((n) => [wordKey(n.word), n]))
+  const writes: ImportWrite[] = []
+  let mergedCount = 0
+  const seen = new Set<string>()
+  for (const card of checked) {
+    const key = wordKey(card.entry.word)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    const input = entryToWordInput(card, model)
+    const existingNote = byKey.get(key)
+    if (existingNote) {
+      mergedCount += 1
+      writes.push({
+        table: 'notes',
+        id: existingNote.id,
+        after: mergeWordEntries(existingNote, input, now),
+      })
+    } else {
+      const note = buildNewWordNote(input, now)
+      writes.push({ table: 'notes', id: note.id, after: note })
+    }
+  }
+  return { writes, mergedCount }
 }
 
 export interface ScanImportBuild {

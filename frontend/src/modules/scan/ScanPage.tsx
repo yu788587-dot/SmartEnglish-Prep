@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Button, Checkbox, Input, Popconfirm, Progress, Select, Typography, message } from 'antd'
+import { Button, Checkbox, Input, Popconfirm, Progress, Select, Switch, Tag, Typography, message } from 'antd'
 import {
   CameraOutlined,
   CheckCircleOutlined,
+  CloudOutlined,
   DeleteOutlined,
   ImportOutlined,
   ReloadOutlined,
   SaveOutlined,
+  StopOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
@@ -34,11 +36,40 @@ import {
   suggestLexiconCorrections,
   type CandidateIndex,
 } from '@/utils/word-correction'
-import { buildScanImport, type ScanTarget } from '@/utils/scan-import'
+import { buildScanImport, buildVisionWordsWrites, type ScanTarget } from '@/utils/scan-import'
+import { prescreenEntries, type PrescreenedEntry } from '@/utils/scan-vision-merge'
+import { compressForVision, imageHashOf } from '@/utils/scan-image'
+import {
+  SCAN_VISION_BATCH_LIMIT,
+  cachedPageIndexes,
+  parseScanPages,
+  resolveVisionModel,
+  scanVisionTargetInfo,
+  type ScanVisionFailure,
+  type ScanVisionPageInput,
+  type ScanVisionPageResult,
+} from '@/api/scan-vision'
+import { loadScanVisionPrefs, saveScanVisionPrefs } from '@/utils/scan-vision-prefs'
+import { loadGradingPrefs } from '@/utils/grading-prefs'
+import type { ScanEntry } from '@/schemas/scan-vision'
 import { runImport } from '@/utils/import-job'
+import ScanConsentModal from './ScanConsentModal'
+import EntryCardList from './EntryCardList'
 import { useCurrentDomain } from '@/stores/domain'
-import { defaultExamTypeOfDomain } from '@/utils/exam-domain'
+import { defaultExamTypeOfDomain, type ExamDomain } from '@/utils/exam-domain'
 import './scan.css'
+
+/** 多模态提示词用的考试域短标(模型侧英文口径) */
+function visionDomainLabel(domain: ExamDomain): string {
+  if (domain === 'cet6') return 'CET-6'
+  if (domain === 'cet4') return 'CET-4'
+  return 'IELTS'
+}
+
+/** 成功页数(取消/暂停时也只统计已返回的)。 */
+function okCount(results: readonly ScanVisionPageResult[]): number {
+  return results.filter((r) => r.ok).length
+}
 
 interface PageState {
   id: string
@@ -48,6 +79,8 @@ interface PageState {
   previewUrl: string
   /** 原图预览(未预处理;用于「原图/处理后」对比) */
   originalUrl: string
+  /** 原始文件(M39:多模态识别从原图压缩送出,不做去阴影/二值化) */
+  originalBlob: Blob
   /** 处理后图的像素尺寸(低置信词高亮定位用) */
   procW: number
   procH: number
@@ -69,6 +102,24 @@ interface PageState {
   headwords: HeadwordCandidate[]
   /** 当前在图上高亮的低置信词下标(-1 = 无) */
   activeWord: number
+  /** M39:多模态识别状态(idle=未跑;cached=缓存命中未外发;ok/failed) */
+  visionStatus: 'idle' | 'cached' | 'ok' | 'failed'
+  /** M39:该页识别到的词条数 */
+  visionCount: number
+  /** M39:该页失败原因代码(红条文案) */
+  visionError?: string
+}
+
+/** M39:视觉识别会话的阶段(计划 §8.1 状态机的运行态投影) */
+type VisionPhase = 'idle' | 'consent' | 'recognizing' | 'review'
+
+/** 一次多模态批次里每页的准备产物(压缩图 + 哈希 + 页名) */
+interface VisionPageInput {
+  pageId: string
+  name: string
+  input: ScanVisionPageInput
+  /** 预检时是否已缓存命中(不外发) */
+  cached: boolean
 }
 
 const TARGET_OPTIONS: { value: ScanTarget }[] = [
@@ -143,6 +194,23 @@ export default function ScanPage() {
   const [savedBatchId, setSavedBatchId] = useState<string | null>(null)
   const captureRef = useRef<HTMLInputElement | null>(null)
 
+  // ——— M39:多模态整页理解(主路径;离线 Tesseract 为兜底) ———
+  const [visionOn, setVisionOn] = useState(true)
+  const [visionPhase, setVisionPhase] = useState<VisionPhase>('idle')
+  const [visionTarget, setVisionTarget] = useState<{ host: string; model: string } | null>(null)
+  const [visionInputs, setVisionInputs] = useState<VisionPageInput[]>([])
+  const [sendCount, setSendCount] = useState(0)
+  const [cachedCount, setCachedCount] = useState(0)
+  const [visionProgress, setVisionProgress] = useState({ done: 0, total: 0 })
+  const [reviewCards, setReviewCards] = useState<PrescreenedEntry[]>([])
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null)
+  const [visionModel, setVisionModel] = useState<string>('')
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    void loadScanVisionPrefs().then((p) => setVisionOn(p.enabled))
+  }, [])
+
   const recentBatches = useLiveQuery(
     async () =>
       (await db.scanBatches.toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
@@ -179,6 +247,7 @@ export default function ScanPage() {
           blob: file, // 占位;预处理完成后替换
           previewUrl: originalUrl,
           originalUrl,
+          originalBlob: file, // M39:多模态识别用原图(压缩重编码去 EXIF)
           procW: 0,
           procH: 0,
           showOriginal: false,
@@ -192,6 +261,8 @@ export default function ScanPage() {
           suggestions: [],
           headwords: [],
           activeWord: -1,
+          visionStatus: 'idle',
+          visionCount: 0,
         },
       ])
       try {
@@ -404,6 +475,195 @@ export default function ScanPage() {
     await db.scanBatches.delete(batchId)
   }
 
+  // ——— M39:多模态整页理解(计划 §8 状态机:idle → consent → recognizing → review) ———
+
+  async function toggleVision(on: boolean) {
+    setVisionOn(on)
+    await saveScanVisionPrefs({ enabled: on })
+  }
+
+  /** 打开批次确认弹窗:压缩 → 哈希 → 缓存预检(命中页不外发、不计数)。 */
+  async function openVisionConsent() {
+    const ready = pages.filter((p) => p.status === 'pending' || p.status === 'done')
+    if (ready.length === 0) {
+      message.warning(t('scan.vision.needPages'))
+      return
+    }
+    if (ready.length > SCAN_VISION_BATCH_LIMIT) {
+      message.warning(t('scan.vision.batchLimit', { n: SCAN_VISION_BATCH_LIMIT }))
+      return
+    }
+    let modelPref = ''
+    try {
+      modelPref = (await loadGradingPrefs()).visionModel.trim()
+    } catch {
+      /* 判分偏好读取失败不阻塞,回落「设置→AI」的模型 */
+    }
+    let target: { host: string; model: string }
+    try {
+      target = await scanVisionTargetInfo(modelPref || undefined)
+    } catch {
+      message.warning(t('scan.vision.notConfigured'))
+      return
+    }
+    setVisionTarget(target)
+    const effectiveModel = await resolveVisionModel(modelPref || undefined)
+    const inputs: VisionPageInput[] = []
+    for (const p of ready) {
+      const compressed = await compressForVision(p.originalBlob)
+      const imageHash = await imageHashOf(compressed.blob)
+      inputs.push({
+        pageId: p.id,
+        name: p.name,
+        cached: false,
+        input: {
+          dataUrl: compressed.dataUrl,
+          imageHash,
+          pageIndex: inputs.length + 1,
+          examDomain: visionDomainLabel(domain),
+          pageTitle: p.name,
+        },
+      })
+    }
+    const cachedIdx = await cachedPageIndexes(
+      inputs.map((v) => v.input),
+      effectiveModel,
+    )
+    const withCache = inputs.map((v, i) => ({ ...v, cached: cachedIdx.has(i) }))
+    setVisionInputs(withCache)
+    setSendCount(withCache.filter((v) => !v.cached).length)
+    setCachedCount(withCache.filter((v) => v.cached).length)
+    setVisionModel(effectiveModel)
+    setVisionPhase('consent')
+  }
+
+  /** 确认后开始识别:并发 2、连续 3 页失败暂停、可取消;结束进 review。 */
+  async function startVisionRecognition() {
+    const batchInputs = visionInputs
+    const controller = new AbortController()
+    abortRef.current = controller
+    setVisionPhase('recognizing')
+    setVisionProgress({ done: 0, total: batchInputs.length })
+    setOfflineNotice(null)
+    try {
+      const results = await parseScanPages(
+        batchInputs.map((v) => v.input),
+        {
+          model: visionModel || undefined,
+          signal: controller.signal,
+          onProgress: (done, total, result, page) => {
+            setVisionProgress({ done, total })
+            const vi = batchInputs.find((v) => v.input === page)
+            if (!vi) return
+            patchPage(vi.pageId, {
+              visionStatus: result.ok ? (vi.cached ? 'cached' : 'ok') : 'failed',
+              visionCount: result.entries.length,
+              ...(result.failure ? { visionError: result.failure.code } : {}),
+            })
+          },
+        },
+      )
+      const aborted = controller.signal.aborted
+      const existing = await db.notes.toArray()
+      const cards = prescreenEntries(
+        results.map((r) => (r.ok ? r.entries : undefined)),
+        existing,
+      )
+      setReviewCards(cards)
+      const failedCodes = results
+        .map((r) =>
+          !r.ok && r.failure && r.failure.code !== 'aborted' ? (r.failure.code as Exclude<ScanVisionFailure['code'], 'aborted'>) : null,
+        )
+        .filter((c): c is Exclude<ScanVisionFailure['code'], 'aborted'> => c !== null)
+      if (failedCodes.length > 0 && okCount(results) === 0 && !aborted) {
+        message.warning(t('scan.vision.allFailed'))
+      }
+      setOfflineNotice(failedCodes[0] ?? null)
+      setVisionPhase('review')
+    } finally {
+      abortRef.current = null
+    }
+  }
+
+  function cancelVision() {
+    abortRef.current?.abort()
+  }
+
+  /** 失败页回退本地 OCR(离线兜底;准确率低,仅词头参考)。 */
+  async function rerunFailedOffline() {
+    const failed = pages.filter((p) => p.visionStatus === 'failed')
+    if (failed.length === 0) return
+    for (const p of failed) {
+      patchPage(p.id, { status: 'pending', progress: 0 })
+    }
+    for (const p of failed) {
+      await runOcr(p.id)
+    }
+    setOfflineNotice(null)
+  }
+
+  function toggleCard(id: string, checked: boolean) {
+    setReviewCards((prev) => prev.map((c) => (c.id === id ? { ...c, checked } : c)))
+  }
+
+  function patchCard(id: string, patch: Partial<ScanEntry>) {
+    setReviewCards((prev) => prev.map((c) => (c.id === id ? { ...c, entry: { ...c.entry, ...patch } } : c)))
+  }
+
+  function removeCard(id: string) {
+    setReviewCards((prev) => prev.filter((c) => c.id !== id))
+  }
+
+  const manualSeqRef = useRef(0)
+  function addManualCard() {
+    manualSeqRef.current += 1
+    setReviewCards((prev) => [
+      ...prev,
+      {
+        id: `m${Date.now()}-${manualSeqRef.current}`,
+        entry: { word: '', senses: [{ pos: '', meaningZh: '' }], confidence: 'medium' },
+        exists: false,
+        pageIndex: -1,
+        checked: true,
+        mergedPages: [],
+      },
+    ])
+  }
+
+  /** 导入所选:runImport 单事务 + 30 分钟撤销;已存在词条走「只补空」合并。 */
+  async function importReviewed() {
+    const checked = reviewCards.filter((c) => c.checked && c.entry.word.trim())
+    if (checked.length === 0) {
+      message.warning(t('scan.vision.noneSelected'))
+      return
+    }
+    setImporting(true)
+    try {
+      const existing = await db.notes.toArray()
+      const build = buildVisionWordsWrites(checked, existing, new Date().toISOString(), visionModel || undefined)
+      const outcome = await runImport({ kind: 'scan', label: `多模态识别 · ${checked.length} 词 → 单词本`, writes: build.writes })
+      message.success(
+        `${t('scan.vision.importDone', { n: outcome.created, m: outcome.updated })} · ${t('scan.undoHint', {
+          seconds: 30 * 60,
+        })}`,
+        6,
+      )
+      setReviewCards([])
+      setVisionPhase('idle')
+      setOfflineNotice(null)
+      for (const p of pages) {
+        URL.revokeObjectURL(p.previewUrl)
+        URL.revokeObjectURL(p.originalUrl)
+      }
+      setPages([])
+      setSavedBatchId(null)
+    } catch (e) {
+      message.error(`${t('scan.importFailed')}: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setImporting(false)
+    }
+  }
+
   const busy = useMemo(() => pages.some((p) => p.status === 'processing'), [pages])
   const doneCount = pages.filter((p) => p.status === 'done').length
 
@@ -415,6 +675,31 @@ export default function ScanPage() {
       <Typography.Paragraph type="secondary" style={{ maxWidth: '56ch' }}>
         {t('scan.subtitle')}
       </Typography.Paragraph>
+
+      {/* M39:多模态不可用红条(部分/全部页失败;可回退离线识别) */}
+      {offlineNotice && (
+        <div className="scan-offline-banner">
+          <WarningOutlined />
+          <span>{t('scan.vision.offlineBanner', { reason: t(`scan.vision.fail.${offlineNotice}`) })}</span>
+          <Button size="small" onClick={() => void rerunFailedOffline()} disabled={busy}>
+            {t('scan.vision.rerunOffline')}
+          </Button>
+        </div>
+      )}
+      {visionPhase === 'recognizing' && (
+        <div className="scan-vision-progress">
+          <Progress
+            percent={visionProgress.total === 0 ? 0 : Math.round((visionProgress.done / visionProgress.total) * 100)}
+            size="small"
+          />
+          <span>
+            {t('scan.vision.progress', { done: visionProgress.done, total: visionProgress.total })}
+          </span>
+          <Button size="small" icon={<StopOutlined />} onClick={cancelVision}>
+            {t('scan.vision.cancel')}
+          </Button>
+        </div>
+      )}
 
       {/* 采集区 */}
       <div className="scan-capture">
@@ -471,6 +756,14 @@ export default function ScanPage() {
               {label}
             </Checkbox>
           ))}
+        </div>
+        {/* M39:多模态整页理解开关(默认开;关闭即回本地 Tesseract 旧链路) */}
+        <div className="scan-preprocess-toggles">
+          <span className="scan-toggle-label">{t('scan.vision.toggle')}</span>
+          <Switch size="small" checked={visionOn} onChange={(v) => void toggleVision(v)} />
+          <Typography.Text type="secondary" className="scan-vision-hint">
+            {t('scan.vision.toggleHint')}
+          </Typography.Text>
         </div>
       </div>
 
@@ -530,11 +823,18 @@ export default function ScanPage() {
                       {t('scan.confidence', { n: Math.round(p.confidence) })}
                     </span>
                   )}
-                  <Button size="small" icon={<ReloadOutlined />} onClick={() => void runOcr(p.id)} disabled={busy}>
+                  {p.visionStatus === 'cached' && <Tag color="default">{t('scan.vision.pageCached')}</Tag>}
+                  {p.visionStatus === 'ok' && (
+                    <Tag color="green">{t('scan.vision.pageOk', { n: p.visionCount })}</Tag>
+                  )}
+                  {p.visionStatus === 'failed' && (
+                    <Tag color="red">{t('scan.vision.pageFailed', { reason: t(`scan.vision.fail.${p.visionError ?? 'network'}`) })}</Tag>
+                  )}
+                  <Button size="small" icon={<ReloadOutlined />} onClick={() => void runOcr(p.id)} disabled={busy || visionPhase !== 'idle'}>
                     {t('scan.rerun')}
                   </Button>
                   <Popconfirm title={t('scan.removePageConfirm')} onConfirm={() => removePage(p.id)}>
-                    <Button size="small" danger icon={<DeleteOutlined />} />
+                    <Button size="small" danger icon={<DeleteOutlined />} disabled={visionPhase !== 'idle'} />
                   </Popconfirm>
                 </div>
                 {p.status === 'processing' && <Progress percent={Math.round(p.progress * 100)} size="small" />}
@@ -634,16 +934,30 @@ export default function ScanPage() {
       {/* 批量操作 */}
       {pages.length > 0 && (
         <div className="scan-actions">
-          <Button onClick={() => void runAllPending()} disabled={busy || doneCount === pages.length}>
+          {visionOn && target === 'words' && visionPhase === 'idle' && (
+            <Button
+              type="primary"
+              icon={<CloudOutlined />}
+              onClick={() => void openVisionConsent()}
+              disabled={busy}
+            >
+              {t('scan.vision.start')}
+            </Button>
+          )}
+          <Button
+            onClick={() => void runAllPending()}
+            disabled={busy || doneCount === pages.length || visionPhase !== 'idle'}
+          >
             {t('scan.ocrAll')}
           </Button>
-          <Button icon={<SaveOutlined />} onClick={() => void ensureSavedBatch()} disabled={busy}>
+          <Button icon={<SaveOutlined />} onClick={() => void ensureSavedBatch()} disabled={busy || visionPhase !== 'idle'}>
             {t('scan.saveBatch')}
           </Button>
           <Select<ScanTarget>
             value={target}
             onChange={setTarget}
             style={{ width: 130 }}
+            disabled={visionPhase !== 'idle'}
             options={TARGET_OPTIONS.map((o) => ({ ...o, label: t(`scan.target.${o.value}`) }))}
           />
           <Button
@@ -651,7 +965,7 @@ export default function ScanPage() {
             icon={<ImportOutlined />}
             loading={importing}
             onClick={() => void doImport()}
-            disabled={busy || doneCount === 0}
+            disabled={busy || doneCount === 0 || visionPhase !== 'idle'}
           >
             {t('scan.import')}
           </Button>
@@ -659,6 +973,55 @@ export default function ScanPage() {
             {t('scan.pageCount', { done: doneCount, total: pages.length })}
           </span>
         </div>
+      )}
+
+      {/* M39:识别结果校对(review 阶段;替代逐条确认,导入仍可撤销) */}
+      {visionPhase === 'review' && (
+        <section className="scan-review">
+          <div className="scan-review-head">
+            <Typography.Title level={4} style={{ margin: 0 }}>
+              {t('scan.vision.reviewTitle', {
+                n: reviewCards.length,
+                m: reviewCards.filter((c) => c.checked).length,
+              })}
+            </Typography.Title>
+            <Button
+              size="small"
+              onClick={() =>
+                setReviewCards((prev) => prev.map((c) => ({ ...c, checked: true, reason: undefined })))
+              }
+            >
+              {t('scan.vision.selectAll')}
+            </Button>
+            <Button
+              size="small"
+              onClick={() => setReviewCards((prev) => prev.map((c) => ({ ...c, checked: false })))}
+            >
+              {t('scan.vision.selectNone')}
+            </Button>
+          </div>
+          <EntryCardList
+            cards={reviewCards}
+            onToggle={toggleCard}
+            onPatch={patchCard}
+            onRemove={removeCard}
+            onAddManual={addManualCard}
+          />
+          <div className="scan-actions">
+            <Button onClick={() => setVisionPhase('idle')}>{t('scan.vision.backToCapture')}</Button>
+            <Button
+              type="primary"
+              icon={<ImportOutlined />}
+              loading={importing}
+              onClick={() => void importReviewed()}
+              disabled={reviewCards.filter((c) => c.checked && c.entry.word.trim()).length === 0}
+            >
+              {t('scan.vision.importSelected', {
+                n: reviewCards.filter((c) => c.checked && c.entry.word.trim()).length,
+              })}
+            </Button>
+          </div>
+        </section>
       )}
 
       {/* 历史批次 */}
@@ -714,6 +1077,16 @@ export default function ScanPage() {
       <Typography.Paragraph type="secondary" className="scan-hint">
         {t('scan.hint')}
       </Typography.Paragraph>
+
+      {/* M39:批次外发确认(默认不发;每批一次,不提供「永久不再询问」) */}
+      <ScanConsentModal
+        open={visionPhase === 'consent'}
+        target={visionTarget}
+        sendCount={sendCount}
+        cachedCount={cachedCount}
+        onCancel={() => setVisionPhase('idle')}
+        onConfirm={() => void startVisionRecognition()}
+      />
     </div>
   )
 }

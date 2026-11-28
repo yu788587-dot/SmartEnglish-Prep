@@ -247,19 +247,40 @@ export default function WordDetailPage() {
     )
   }
 
+  // M39:结构化词条字段(scan-vision / AI 补全写入);任一非空才出现「词条」Tab
+  const hasStructured =
+    (note.senses?.length ?? 0) > 0 ||
+    (note.collocations?.length ?? 0) > 0 ||
+    (note.phrases?.length ?? 0) > 0 ||
+    (note.roots?.length ?? 0) > 0 ||
+    (note.examples?.length ?? 0) > 0
+
   const tabItems = [
     {
       key: 'meaning',
       label: t('words.detail.tabs.meaning'),
       children: (
         <>
-          <div className="word-detail-subline">
-            {note.meaning ? (
-              <span className="word-detail-field">{note.meaning}</span>
-            ) : (
-              <span className="word-detail-empty">{t('words.detail.meaning.noMeaning')}</span>
-            )}
-          </div>
+          {(note.senses?.length ?? 0) > 0 ? (
+            // M39:多义项(结构化);旧 pos/meaning 字段作为列表/听写等旧消费方的兼容投影
+            <div className="word-detail-senses">
+              {note.senses!.map((s, i) => (
+                <div key={i} className="word-detail-subline is-sense">
+                  <span className="word-detail-pos">{s.pos}</span>
+                  <span className="word-detail-field">{s.meaningZh}</span>
+                  {s.meaningEn && <span className="word-detail-sense-en">{s.meaningEn}</span>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="word-detail-subline">
+              {note.meaning ? (
+                <span className="word-detail-field">{note.meaning}</span>
+              ) : (
+                <span className="word-detail-empty">{t('words.detail.meaning.noMeaning')}</span>
+              )}
+            </div>
+          )}
           <div className="word-detail-subline">
             <span>
               {t('words.detail.meaning.mastery')} <MasteryDots mastery={note.mastery ?? 0} />
@@ -340,6 +361,101 @@ export default function WordDetailPage() {
         </>
       ),
     },
+    ...(hasStructured
+      ? [
+          {
+            key: 'structured',
+            label: t('words.detail.tabs.structured'),
+            children: (
+              <>
+                {(note.senses?.length ?? 0) > 0 && (
+                  <>
+                    <div className="word-detail-section-label">
+                      {t('words.detail.structured.senses')}
+                    </div>
+                    {note.senses!.map((s, i) => (
+                      <div key={i} className="word-detail-subline is-sense">
+                        <span className="word-detail-pos">{s.pos}</span>
+                        <span className="word-detail-field">{s.meaningZh}</span>
+                        {s.meaningEn && <span className="word-detail-sense-en">{s.meaningEn}</span>}
+                      </div>
+                    ))}
+                  </>
+                )}
+                {(note.collocations?.length ?? 0) > 0 && (
+                  <>
+                    <div className="word-detail-section-label">
+                      {t('words.detail.structured.collocations')}
+                    </div>
+                    <div className="word-detail-chips">
+                      {note.collocations!.map((c, i) => (
+                        <span key={i} className="word-detail-chip">
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {(note.phrases?.length ?? 0) > 0 && (
+                  <>
+                    <div className="word-detail-section-label">
+                      {t('words.detail.structured.phrases')}
+                    </div>
+                    <div className="word-detail-chips">
+                      {note.phrases!.map((p, i) => (
+                        <span key={i} className="word-detail-chip">
+                          {p}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {(note.roots?.length ?? 0) > 0 && (
+                  <>
+                    <div className="word-detail-section-label">
+                      {t('words.detail.structured.roots')}
+                    </div>
+                    {note.roots!.map((r, i) => (
+                      <div key={i} className="word-detail-field">
+                        {r}
+                      </div>
+                    ))}
+                  </>
+                )}
+                {(note.examples?.length ?? 0) > 0 && (
+                  <>
+                    <div className="word-detail-section-label">
+                      {t('words.detail.structured.examples')}
+                    </div>
+                    {note.examples!.map((ex, i) => (
+                      <div key={i} className="word-detail-structured-example">
+                        <div className="word-detail-field">{ex.en}</div>
+                        {ex.zh && <div className="word-detail-sense-en">{ex.zh}</div>}
+                      </div>
+                    ))}
+                  </>
+                )}
+                {note.entryMeta && (
+                  <div className="word-detail-entry-meta">
+                    {t('words.detail.structured.source')}:{' '}
+                    {t(
+                      note.entryMeta.source === 'scan-vision'
+                        ? 'words.detail.structured.srcScanVision'
+                        : note.entryMeta.source === 'ai'
+                          ? 'words.detail.structured.srcAi'
+                          : 'words.detail.structured.srcManual',
+                    )}
+                    {note.entryMeta.model ? ` · ${note.entryMeta.model}` : ''}
+                    {note.entryMeta.confidence
+                      ? ` · ${t(`words.detail.structured.conf.${note.entryMeta.confidence}`)}`
+                      : ''}
+                  </div>
+                )}
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'derivatives',
       label: t('words.detail.tabs.derivatives'),

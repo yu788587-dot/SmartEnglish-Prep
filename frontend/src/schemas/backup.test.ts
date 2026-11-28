@@ -24,9 +24,9 @@ function fileWith(schemaVersion: number, data: Record<string, unknown>) {
 }
 
 describe('备份契约版本', () => {
-  it('当前版本为 5,且 1–5 均可导入', () => {
-    expect(SCHEMA_VERSION).toBe(5)
-    expect([...SUPPORTED_SCHEMA_VERSIONS]).toEqual([1, 2, 3, 4, 5])
+  it('当前版本为 6,且 1–6 均可导入', () => {
+    expect(SCHEMA_VERSION).toBe(6)
+    expect([...SUPPORTED_SCHEMA_VERSIONS]).toEqual([1, 2, 3, 4, 5, 6])
   })
 
   it('answerSheets 是备份表之一(DataPage 表格文案对齐)', () => {
@@ -93,6 +93,33 @@ describe('backupFileSchema 兼容性', () => {
     )
     expect(parsed.success).toBe(true)
     if (parsed.success) expect(parsed.data.data.answerSheets[0].items[0].answer).toBe('A')
+  })
+
+  it('v6 备份带结构化词条字段时通过校验;v5 备份无这些键仍可导入', () => {
+    const note = {
+      id: 'n1',
+      userId: 'local',
+      word: 'comment',
+      createdAt: '2026-11-28T00:00:00.000Z',
+      senses: [{ pos: 'n.', meaningZh: '评论,意见', meaningEn: null }],
+      collocations: ['make a comment'],
+      phrases: [],
+      derivatives: ['commentary'],
+      roots: ['com-(共同) + ment(心智)'],
+      examples: [{ en: 'Have you any comments?', zh: '你有何评论?' }],
+      entryMeta: {
+        source: 'scan-vision',
+        model: 'vision-model',
+        confidence: 'high',
+        enrichedAt: '2026-11-28T00:00:00.000Z',
+        pageTitle: 'WORD LIST 19',
+      },
+    }
+    const v6 = backupFileSchema.safeParse(fileWith(6, { ...baseData(), notes: [note] }))
+    expect(v6.success).toBe(true)
+    // v5 归档:notes 不带结构化键,缺省通过
+    const v5 = backupFileSchema.safeParse(fileWith(5, { ...baseData(), notes: [{ id: 'n2', userId: 'local', word: 'old', createdAt: '2026-10-12T00:00:00.000Z' }] }))
+    expect(v5.success).toBe(true)
   })
 
   it('答案条目缺题号/答案时整份备份被拒绝(先校验后写入)', () => {

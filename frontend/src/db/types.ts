@@ -139,6 +139,35 @@ export interface TranslationExercise {
   examType?: ExamType
 }
 
+// ——— M39:扫描多模态导入的结构化词条字段(全部可选,旧数据零迁移) ———
+
+/** 单条义项:词性 + 释义(中/英可选) */
+export interface WordSense {
+  /** 词性缩写,如 n. / vt. / a. / ad. */
+  pos: string
+  meaningZh: string
+  meaningEn?: string
+}
+
+/** 例句:英文必填,译文可选 */
+export interface WordExample {
+  en: string
+  zh?: string
+}
+
+/** 词条来源元信息(scan-vision = 扫描多模态;ai = 助教补全;manual = 手动) */
+export interface NoteEntryMeta {
+  source: 'scan-vision' | 'ai' | 'manual'
+  /** 识别/生成时的模型名(scan-vision / ai) */
+  model?: string
+  /** 模型自报置信档(scan-vision) */
+  confidence?: 'high' | 'medium' | 'low'
+  /** 结构化字段写入时间 */
+  enrichedAt?: string
+  /** 来源书页标题(如 WORD LIST 19) */
+  pageTitle?: string
+}
+
 export interface Note {
   id: string
   userId: string
@@ -158,6 +187,20 @@ export interface Note {
   tags?: string[]
   /** 来源模块:reading / writing / translation / manual */
   source?: string
+  /** M39:多义项(canonical;读取侧优先于 pos/meaning 兼容字段) */
+  senses?: WordSense[]
+  /** M39:搭配,最多 6 */
+  collocations?: string[]
+  /** M39:短语,最多 6 */
+  phrases?: string[]
+  /** M39:派生词,最多 8 */
+  derivatives?: string[]
+  /** M39:词根/词缀说明,最多 4 */
+  roots?: string[]
+  /** M39:例句,最多 2 */
+  examples?: WordExample[]
+  /** M39:结构化字段来源元信息 */
+  entryMeta?: NoteEntryMeta
   /** 星标:优先进入复习与听写队列 */
   starred?: boolean
   /** SRS 档位 0–5;0 = 陌生,5 = 已掌握 */
