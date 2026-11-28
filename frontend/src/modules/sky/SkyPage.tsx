@@ -39,6 +39,13 @@ import './sky.css'
  * M33(亮度提升):主星亮度基准 0.6→0.85、晕系数 0.34→0.55、亮核 11%→13% 半径、
  * 尺寸下限 1.0→1.5px;背景星 alpha 0.7→0.95、尺寸 1.1–2.7→1.4–3.2px;
  * 三档蓝与连线色在 index.css 两主题同步提亮。仍是"黑底细密蓝点夜空",不回转大光斑。
+ *
+ * M41(三色区分 + 闪烁 + 再提亮):三状态色 = 蓝/橙/紫(用户定色,
+ * 见 index.css --sky-node-*);主星加 aPhase(随机相位)+ aFreq(按状态 1.8/1.4/0.9,
+ * 陌生躁动 → 已掌握沉稳)attributes 与 uTime uniform,亮度乘
+ * (0.78 + 0.22·sin(uTime·aFreq + aPhase)) 轻闪 ±22%(reveal 在括号外,入场不受影响);
+ * 主星亮度映射 0.85+rc·0.15 → 0.95+rc·0.25(>1 过曝亮核)、晕系数 0.55→0.70、
+ * 亮核半径 0.13→0.16;背景星亮度基准 0.80→0.88。交互/拾取/单 draw call 不变。
  */
 
 const NODE_CAP = 800
@@ -52,6 +59,8 @@ const NODE_PX_MIN = 6
 const NODE_PX_MAX = 20
 /** 拾取容差(px,按相机距离换算成世界单位) */
 const PICK_RADIUS_PX = 12
+/** M41:主星闪烁频率按掌握状态区分 —— 陌生躁动、已掌握沉稳(rad/s) */
+const TWINKLE_FREQ: Record<MasteryState, number> = { new: 1.8, learning: 1.4, mastered: 0.9 }
 
 interface GraphNode {
   id: string
@@ -249,10 +258,10 @@ export default function SkyPage() {
       /* 存储不可用(隐私模式等)→ 保持默认视角 */
     }
 
-    // 颜色:星空恒定配色(两主题同名同值,见 index.css --sky-*)
-    const colNew = new THREE.Color(readVar('--sky-node-new', '#6ad9ff')) // 陌生:亮青蓝
-    const colLearning = new THREE.Color(readVar('--sky-node-learning', '#6ea3ff')) // 学习中:中蓝
-    const colMastered = new THREE.Color(readVar('--sky-node-mastered', '#5f7ef2')) // 已掌握:靛蓝
+    // 颜色:星空恒定配色(两主题同名同值,见 index.css --sky-*)。M41:三色 = 蓝/橙/紫
+    const colNew = new THREE.Color(readVar('--sky-node-new', '#5aa9ff')) // 陌生:蓝
+    const colLearning = new THREE.Color(readVar('--sky-node-learning', '#ffb84d')) // 学习中:橙
+    const colMastered = new THREE.Color(readVar('--sky-node-mastered', '#b678ff')) // 已掌握:紫
     const colStar = new THREE.Color(readVar('--sky-star', '#dbe8ff'))
 
     const n = graph.nodes.length
@@ -261,6 +270,8 @@ export default function SkyPage() {
     const colors = new Float32Array(n * 3)
     const brightness = new Float32Array(n)
     const indices = new Float32Array(n)
+    const phases = new Float32Array(n) // M41:主星闪烁随机相位
+    const freqs = new Float32Array(n) // M41:按掌握状态的闪烁频率
     graph.nodes.forEach((node, i) => {
       node.pos.toArray(positions, i * 3)
       // 屏上 6–20px(以初始相机距离为基准换算成世界尺度)
@@ -272,8 +283,10 @@ export default function SkyPage() {
       colors[i * 3 + 1] = c.g
       colors[i * 3 + 2] = c.b
       const rc = Math.min(node.reviews, 10) / 10 // 亮度映射复习次数
-      brightness[i] = 0.85 + rc * 0.15 // M33:0.6–1.0 → 0.85–1.0(基准抬高、档位收敛)
+      brightness[i] = 0.95 + rc * 0.25 // M41:0.85–1.0 → 0.95–1.20(>1 与 AdditiveBlending 形成过曝亮核)
       indices[i] = i
+      phases[i] = Math.random() * Math.PI * 2 // 与 buildStars 相位生成同思路
+      freqs[i] = TWINKLE_FREQ[st]
     })
 
     const geo = new THREE.BufferGeometry()
@@ -282,8 +295,10 @@ export default function SkyPage() {
     geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3))
     geo.setAttribute('aBright', new THREE.BufferAttribute(brightness, 1))
     geo.setAttribute('aIndex', new THREE.BufferAttribute(indices, 1))
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
+    geo.setAttribute('aFreq', new THREE.BufferAttribute(freqs, 1))
 
-    // 主粒子:小而锐利的蓝光点 —— 核心 ≤30% 半径 + 窄晕快速衰减,叠加混合
+    // 主粒子:小而锐利的色光点 —— 核心 + 窄晕快速衰减,叠加混合;M41 加 uTime/aPhase/aFreq 轻闪
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -291,6 +306,7 @@ export default function SkyPage() {
       uniforms: {
         uFocus: { value: restoredFocus }, // M32:回星空时高亮上次选中的星
         uReveal: { value: 0 },
+        uTime: { value: 0 }, // M41:主星闪烁时钟(与背景星各自动画循环分别更新)
         uDpr: { value: renderer.getPixelRatio() }, // M37:gl_PointSize 单位是帧缓冲像素,乘 DPR 让设计尺寸按 CSS px 兑现
       },
       vertexShader: `
@@ -298,8 +314,11 @@ export default function SkyPage() {
         attribute vec3 aColor;
         attribute float aBright;
         attribute float aIndex;
+        attribute float aPhase;
+        attribute float aFreq;
         uniform float uFocus;
         uniform float uReveal;
+        uniform float uTime;
         uniform float uDpr;
         varying vec3 vColor;
         varying float vBright;
@@ -311,7 +330,8 @@ export default function SkyPage() {
           float reveal = smoothstep(0.0, 1.0, clamp(uReveal * 1.3 - stagger * 0.3, 0.0, 1.0));
           float sizeMul = vFocus > 0.5 ? 1.15 : 1.0;               // 焦点星放大 1.15×
           float dim = vFocus < -0.5 ? 1.0 : (vFocus > 0.5 ? 1.0 : 0.72); // 有焦点时其余微降亮
-          vBright = aBright * dim * reveal;
+          // M41:轻闪 ±22%(按 aFreq 分状态节奏);dim/reveal 在括号外 —— 不影响聚焦光环与入场
+          vBright = aBright * dim * reveal * (0.78 + 0.22 * sin(uTime * aFreq + aPhase));
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           // M37:乘 uDpr 修正「帧缓冲像素 vs CSS 像素」单位错配(手机上星星曾只有设计尺寸的一半);clamp 上下限同步换算为 CSS px 语义
           gl_PointSize = clamp(aSize * (300.0 / -mv.z) * sizeMul * (0.8 + 0.2 * reveal) * uDpr, 2.0 * uDpr, 56.0 * uDpr);
@@ -326,8 +346,8 @@ export default function SkyPage() {
           vec2 uv = gl_PointCoord - 0.5;
           float d = length(uv);
           if (d > 0.5) discard;
-          float core = smoothstep(0.13, 0.0, d);            // M33 亮核:约 26% 半径
-          float halo = smoothstep(0.5, 0.09, d) * 0.55;     // M33 窄晕:0.34 → 0.55,偏暗主因
+          float core = smoothstep(0.16, 0.0, d);            // M41 亮核:0.13 → 0.16 半径
+          float halo = smoothstep(0.5, 0.09, d) * 0.70;     // M41 晕系数:0.55 → 0.70
           float a = clamp(core + halo, 0.0, 1.0);
           if (vFocus > 0.5) a = clamp(a + smoothstep(0.5, 0.42, d) * 0.5, 0.0, 1.0); // 焦点细光环
           gl_FragColor = vec4(vColor * vBright, a);
@@ -362,7 +382,7 @@ export default function SkyPage() {
         uniform float uDpr;
         varying float vBright;
         void main() {
-          vBright = (0.80 + 0.20 * sin(uTime * 0.9 + aPhase)) * uReveal; // M33:抬高亮度下限
+          vBright = (0.88 + 0.12 * sin(uTime * 0.9 + aPhase)) * uReveal; // M41:亮度基准 0.80 → 0.88,幅度收敛到 ±0.12(主星提亮后背景保持衬托地位)
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           // M37:乘 uDpr 修正单位错配;下限 1.5 CSS px,避免亚像素点被平均掉(「看不到星星」主因)
           gl_PointSize = clamp(aSize * (300.0 / -mv.z) * uDpr, 1.5 * uDpr, 8.0 * uDpr);
@@ -530,7 +550,9 @@ export default function SkyPage() {
       const reveal = Math.min(1, (t - t0) / REVEAL_MS)
       mat.uniforms.uReveal.value = reveal
       starMat.uniforms.uReveal.value = reveal
-      starMat.uniforms.uTime.value = (t - t0) / 1000
+      const elapsed = (t - t0) / 1000
+      mat.uniforms.uTime.value = elapsed // M41:主星与背景星是两个材质,uTime 分别更新
+      starMat.uniforms.uTime.value = elapsed
       // M37:跟随 renderer 的实际 pixelRatio(含低帧降级回 1 的情况),星星尺寸始终按 CSS px 兑现
       const dpr = renderer.getPixelRatio()
       mat.uniforms.uDpr.value = dpr
